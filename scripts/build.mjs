@@ -1,9 +1,11 @@
+import { sourceVersion } from './version.mjs'
 import { build } from 'esbuild'
 import { createHash } from 'node:crypto'
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
 process.chdir(resolve(import.meta.dirname, '..'))
+sourceVersion()
 const panel = await build({
   entryPoints: ['src/panel/main.tsx'], platform: 'browser', format: 'iife',
   target: 'es2022', bundle: true, write: false, minify: true,
@@ -33,3 +35,7 @@ for (const file of ['LICENSE','SOURCE.md','skills/mattwf-feature/SKILL.md','skil
   await cp(file, 'dist/' + file)
 }
 await writeFile('dist/package.json', '{"private":true,"type":"commonjs"}\n')
+
+// All three bundled frontend packages carry the identical Meta MIT notice.
+const notice = await readFile('node_modules/react/LICENSE', 'utf8')
+await writeFile('dist/THIRD_PARTY_NOTICES.txt', 'React, React DOM and Scheduler\n\n' + notice)

@@ -1,6 +1,6 @@
 {
   "name": "alma-mattpocock-workflow",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "private": true,
   "type": "module",
   "description": "MattWorkflow for Alma",
@@ -13,7 +13,9 @@
     "test": "vitest run",
     "smoke": "node scripts/smoke.mjs",
     "pack:plugin": "pnpm build && pnpm smoke && node scripts/pack.mjs",
-    "install:plugin": "pnpm build && pnpm smoke && node scripts/install.mjs"
+    "install:plugin": "pnpm build && pnpm smoke && node scripts/install.mjs",
+    "version:set": "node scripts/version.mjs",
+    "test:release": "node --test scripts/distribution-check.mjs"
   },
   "dependencies": {
     "react": "19.3.1",

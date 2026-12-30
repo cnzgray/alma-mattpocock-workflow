@@ -1,7 +1,7 @@
 {
   "id": "alma-mattpocock-workflow",
   "name": "MattWorkflow",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "Review tickets, diagnose tracker access and manage Git worktrees in Alma.",
   "author": "zgray",
   "license": "MIT",

@@ -7,7 +7,24 @@ ticket panel in the right sidebar.
 
 Ticket triage rules, triage labels, prompt gestures and workflow help all live in this repository.
 
-## Local installation
+## Install from GitHub
+
+In Alma Desktop open **Settings → Plugins**, choose the GitHub installation option, paste the full address below and enable MattWorkflow.
+
+```text
+https://github.com/cnzgray/alma-mattpocock-workflow/tree/dist
+```
+
+In an existing conversation, click the flag in the composer toolbar. The dock shows tickets for the current project. Review the source and permissions before enabling access to project files, Git and tracker CLIs.
+
+Keep `/tree/dist` in the URL. That branch contains the ready-to-install plugin. The repository home points to source code. Release assets are for manual extraction and checksum verification. GitHub installation requires no local build. If only the source branch is available, use the local build below.
+
+### Updates and existing installations
+
+- For an installation from the URL above, check for updates in Alma’s plugin settings. Confirm the source, version and permissions before applying a newer version. Back up the current plugin and preferences first. A failed download may require reinstallation.
+- A local directory installation has no GitHub update URL. You can keep using it. Reinstalling the same ID may leave its source unchanged. To migrate, record the language, view, project, skill command settings and enabled state. Quit Alma and back up the original plugin directory and Alma data. Verify recovery is possible before uninstalling the local copy in Alma. Install from the URL above and check or restore settings individually. Uninstalling can remove settings. Keep the current installation if recovery is uncertain.
+
+## Local installation from source
 
 Use Alma Desktop 0.4.3202 or later, Git, Node.js 24 and pnpm 12.6.0. Start Alma and run these commands at the repository root.
 

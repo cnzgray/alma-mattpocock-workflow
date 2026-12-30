@@ -1,6 +1,6 @@
 # Ticket backend: GitHub
 
-This repository's issues and specs both live in GitHub Issues: `cnzgray/alma-mattpocock-workflow` (private).
+This repository's issues and specs both live in GitHub Issues: `cnzgray/alma-mattpocock-workflow`.
 Every operation goes through the `gh` CLI; inside a clone, `gh` infers the repository automatically.
 
 ## Conventions
