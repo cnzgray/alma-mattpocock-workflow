@@ -1,6 +1,6 @@
 # Ticket backend: GitHub
 
-This repository's issues and specs both live in GitHub Issues: `cnzgray/orca-mattpocock-workflow` (private).
+This repository's issues and specs both live in GitHub Issues: `cnzgray/alma-mattpocock-workflow` (private).
 Every operation goes through the `gh` CLI; inside a clone, `gh` infers the repository automatically.
 
 ## Conventions
@@ -17,7 +17,7 @@ Every operation goes through the `gh` CLI; inside a clone, `gh` infers the repos
 
 The repository is inferred from `git remote -v`; inside a clone `gh` does it automatically.
 
-Only create tickets in the user's own repositories. **Never** create tickets in `mattpocock/skills` (the upstream of these skills) unless the user owns it. `gh` may default to another repository, so before the session's first `gh issue create`, confirm the target is `cnzgray/orca-mattpocock-workflow` with `gh repo view --json nameWithOwner`; if it differs, ask the user.
+Only create tickets in the user's own repositories. **Never** create tickets in `mattpocock/skills` (the upstream of these skills) unless the user owns it. `gh` may default to another repository, so before the session's first `gh issue create`, confirm the target is `cnzgray/alma-mattpocock-workflow` with `gh repo view --json nameWithOwner`; if it differs, ask the user.
 
 ## Publishing to the ticket backend
 

@@ -1,5 +1,5 @@
 /**
- * Orca worker 入口。
+ * Alma 插件内部的服务组装入口。
  *
  * 这里只做组装：工单规则在 core，各后端读取在 adapters，RPC 契约在 protocol，
  * 面板处理器、命令与技能安装都注册在这一层。
@@ -46,13 +46,13 @@ import { createWorkspaceResolver, type WorkspaceResolver } from './workspace-res
 
 /** 插件自己注册的命令：刷新当前工作区的工单。 */
 const REFRESH_COMMAND_ID = 'mattwf.refresh'
-/** 把当前工作区切到 Orca 前台。 */
+/** 把当前工作区切到 Alma 前台。 */
 const OPEN_WORKSPACE_COMMAND_ID = 'mattwf.open-workspace'
 
 /**
  * 激活插件。
  *
- * Orca 把这个对象传给 worker：面板请求从这里进，命令与事件从这里注册。
+ * Alma 适配层把这个对象传给 worker：面板请求从这里进，命令与事件从这里注册。
  * @param orca - worker API。
  */
 export default function activate(orca: OrcaWorkerApi): void {
@@ -165,6 +165,11 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
 
   registerRpcHandlers(orca, {
+    guarded: (beforeWrite) => ({
+      snapshot, envCheck,
+      ticket: createTicketService({ resolve, scope, now, log, store, beforeWrite }),
+      worktree: createTicketWorktreeService({ resolve, run, now, log, beforeWrite }),
+    }),
     bot: { router, services },
     snapshot,
     ticket,
@@ -202,8 +207,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       reportWorkspaceFailure(orca, resolution, log)
       return '认不到当前工作区，请在面板顶部选一个。'
     }
-    await orca.host.call('workspace.open', { workspaceId: resolution.candidate.id })
-    return `已在 Orca 里打开 ${resolution.candidate.path}`
+    await orca.host.call('workspace.open', { workspaceId: resolution.candidate.id, contextKey: resolution.contextKey })
+    return `已在 Alma 里打开 ${resolution.candidate.path}`
   })
 
   // 工作区切换后缓存的解析结果失效，面板随后用 workspace.current 重新问一次。

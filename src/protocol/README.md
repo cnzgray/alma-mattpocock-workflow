@@ -14,7 +14,7 @@ Message types and constants exchanged by the worker and the panel.
 - The panel may talk to the worker only through the types defined here; it must not import `core`,
   `adapters` or `worker` directly.
 
-RPC methods (the panel calls `orca.plugin.request(method, params)`; the worker answers with a
+RPC methods (the panel calls `alma.postMessage({type, id, method, params})`; the worker answers with a
 same-named handler):
 
 - `snapshot.get` / `snapshot.resolveBlockers`: list snapshots and blocker completion.
@@ -33,11 +33,7 @@ same-named handler):
   and the result is `TicketOptions`.
 - `ticket.delete`: permanently deletes one ticket; parameters are the detail parameters plus
   `confirm: 'delete'`, and success returns `{ deleted: true }`.
-- `ticket.worktree`: creates an Orca-managed worktree for a remote ticket; the parameter is
-  `{ workspaceRoot, ref, number }` and the result carries the worktree id, absolute path, branch
-  name, display name, ticket link and `created` (false when a workspace already exists on the same
-  branch). The link comes from the backend detail; when Orca does not recognize it, the link is not
-  attached and only goes into the comment, while the panel still shows the original link.
+- `ticket.worktree` creates or reuses a Git worktree for a remote ticket and returns its path, branch and link.
 - `avatar.read`: reads an http(s) avatar URL supplied by a backend into `data:image/…`. The panel
   frame's CSP allows only `data:` images, so remote URLs are blocked by the host; the worker proxies
   the download, accepting only `image/*` with a 1 MiB cap.
@@ -50,24 +46,19 @@ Besides the ticket RPC methods, the plugin has three extra handlers:
   for it right before copying a gesture, so the copied text matches the client the user pastes
   into.
 
-The worker resolves `workspaceRoot` itself: the panel never sends a path. When the worker cannot
-claim a workspace it pushes candidates once through the `workspace.candidates` event (with the owning
-focus-context key, so the panel can tell whether a pick is still valid). After the user picks, the
-panel sends the candidate's `path` on later requests, and the worker stores it in the current focus
-context; subsequent requests and refresh commands that omit `workspaceRoot` reuse it.
+Ticket requests carry both `workspaceRoot` and `contextKey`. Commit candidate selections through `workspace.current`.
 
 `workspaceRoot` is the command execution location (git / gh / glab / tea all run under it). The host
 turns it into the **repository scope** for cache identity (the repository's main worktree root):
 multiple worktrees of one repository share one snapshot-store entry, one in-memory snapshot, one
 incremental chain and one backend probe. Local Markdown is the exception: its "repository" is the
-current workspace's `.scratch/`, so its cache is isolated per workspace. The protocol shape does not
-change; the panel still sends only `workspaceRoot`.
+current workspace's `.scratch/`, so its cache is isolated per workspace.
 
 Detail-related error codes are `ticket-not-found` (the number does not exist or was deleted) and
 `capability-unsupported` (the current backend does not provide the requested detail, completion
 candidates, write / delete capability or remote link). Worktree has two more error codes:
-`orca-missing` (the Orca CLI cannot be found; an environment problem) and `worktree-create-failed`
-(creation failed; the message carries CLI diagnostics, and Orca rejecting the ticket link is
+`alma-missing` (the Alma CLI cannot be found; an environment problem) and `worktree-create-failed`
+(creation failed; the message carries CLI diagnostics, and Alma rejecting the ticket link is
 translated into a Chinese explanation). Deleting without permission returns `fetch-failed` with the
 required role in the message. The UI maps error codes to one set of copy.
 

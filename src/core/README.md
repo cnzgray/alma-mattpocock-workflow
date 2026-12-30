@@ -42,15 +42,11 @@ Ticket details:
   sections. `parseMarkdownTickets` also parses `Parent:` lines: it looks only before `## Comments`,
   takes the first number, and accepts only another ticket in the same feature; missing, self and
   cross-feature references count as no parent.
-- `worktree.ts` derives worktree branch names, workspace names and comments (workspace name equals
-  branch name), decides whether a ticket URL can be attached using Orca's URL routing table (a
-  self-hosted Gitea / GitHub `/issues/<n>` is not attached and the link goes into the comment),
-  builds the Orca CLI arguments, and parses its JSON output.
+- `worktree.ts` derives Git worktree branch names.
 - `repository-scope.ts` parses `git worktree list --porcelain` and yields the repository scope (the
   main worktree root) and cache keys: managed backends group by repository, local Markdown is isolated
   by workspace.
-- `orca-cli.ts` decides the Orca CLI candidate order and validates the `--version` output; on Linux a
-  same-named screen reader is excluded.
+- `alma-cli.ts` resolves Alma CLI paths and versions.
 
 Skill command style (`skill-command.ts`): decides which gesture prefix the panel copies. The rule
 is pure — a manual setting wins, then the detected style, then the style detected last time, then

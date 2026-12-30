@@ -12,7 +12,7 @@ worker 与面板之间的消息类型和常量。
 - 不依赖任何其他目录（这是约定，不是工具强制）；
 - 面板只能通过这里定义的类型与 worker 通信，不能直接导入 `core`、`adapters`、`worker`。
 
-RPC 方法（面板用 `orca.plugin.request(方法名, 参数)` 调用，worker 用同名处理器应答）：
+RPC 方法（面板用 `alma.postMessage({type, id, method, params})` 调用，worker 用同名处理器应答）：
 
 - `snapshot.get` / `snapshot.resolveBlockers`：列表快照与阻塞补齐；
 - `snapshot.refresh`：带本地 `storeRevision` 的增量刷新，回整份、delta 或 not-modified；
@@ -24,9 +24,7 @@ RPC 方法（面板用 `orca.plugin.request(方法名, 参数)` 调用，worker 
 - `ticket.update`：提交一次变更补丁，参数在详情参数上再加 `patch`，成功返回 `{ applied: true }`；
 - `ticket.options`：读取仓库的标签与可分配用户，参数是 `{ workspaceRoot }`，返回 `TicketOptions`；
 - `ticket.delete`：永久删除一张工单，参数在详情参数上再加 `confirm: 'delete'`，成功返回 `{ deleted: true }`；
-- `ticket.worktree`：为一张远端工单创建 Orca 托管的 worktree，参数是 `{ workspaceRoot, ref, number }`，
-  返回 worktree 标识、绝对路径、分支名、显示名、工单链接与 `created`（同分支已有工作区时为 false）；
-  链接取自后端详情，Orca 认不出时不挂载、只写进注释，面板仍显示原链接；
+- `ticket.worktree` 创建或复用远端票的 Git 工作树，返回路径、分支和链接。
 - `avatar.read`：把后端给出的 http(s) 头像地址读成 `data:image/…`。面板 frame 的 CSP 只放行
   `data:` 图片，远程地址会被宿主拦掉；worker 代理下载，响应只接受 `image/*`、上限 1 MiB。
 
@@ -37,20 +35,17 @@ RPC 方法（面板用 `orca.plugin.request(方法名, 参数)` 调用，worker 
 - `skill.command`：当前生效的技能命令写法（写法与来源）。面板在复制手势前问一次，
   复制出去的文本才和用户要粘贴进去的客户端对得上。
 
-`workspaceRoot` 由 worker 自己解析：面板不填路径，worker 认领不到工作区时通过
-`workspace.candidates` 事件把候选推一次（附带所属聚焦上下文键，面板据此判断选择是否还有效）；
-用户选定后由面板在后续请求里带上候选的 `path`，worker 把它记在当前聚焦上下文里，
-之后省略 `workspaceRoot` 的请求与刷新命令都沿用它。
+工单请求必须同时携带 `workspaceRoot` 和 `contextKey`，候选选择通过 `workspace.current` 提交。
 
 `workspaceRoot` 是命令执行的位置（git / gh / glab / tea 都在它下面跑）；缓存身份由宿主换成
 **仓库作用域**（该仓库的主 worktree 根目录）：同一仓库的多个 worktree 共用一份快照库条目、
 一份内存快照、一条增量链与一次后端探测。本地 Markdown 是例外——它的「仓库」就是当前工作区的
-`.scratch/`，缓存按工作区隔离。协议形状不变，面板仍然只传 `workspaceRoot`。
+`.scratch/`，缓存按工作区隔离。
 
 错误码里与详情相关的是 `ticket-not-found`（编号不存在或已被删除）与
 `capability-unsupported`（当前后端不提供所请求的详情、补全候选、写 / 删除能力或远端链接）。
-worktree 另有两个错误码：`orca-missing`（找不到 Orca 命令行，属于环境问题）与
-`worktree-create-failed`（创建失败，消息里带命令行的诊断；Orca 拒绝工单链接时换成中文说明）。
+worktree 另有两个错误码：`alma-missing`（找不到 Alma 命令行，属于环境问题）与
+`worktree-create-failed`（创建失败，消息里带命令行的诊断；Alma 拒绝工单链接时换成中文说明）。
 删除时没有权限用 `fetch-failed`，消息里写明需要哪种角色。界面按错误码给出统一文案。
 
 详情里的创建人、评论作者与分配人都是 `TicketAuthor`（登录名 / 展示名 / 头像地址），

@@ -224,8 +224,8 @@ store; old cached tickets without the field are treated as having no link and fi
 refresh. Local Markdown has no remote link.
 
 Clicking a ticket number in the list copies the ticket link; the number in the detail header opens
-in an Orca browser tab by default (the worker runs `orca tab create` in the current workspace), or
-in the external browser with Orca's modifier click (Shift+Cmd on macOS, Shift+Ctrl elsewhere) or the
+in an Alma browser tab by default (the worker runs `alma iab goto` in the current workspace), or
+in the external browser with Alma's modifier click (Shift+Cmd on macOS, Shift+Ctrl elsewhere) or the
 middle mouse button (the worker uses the system opener), with a separate "Copy link" button next to
 it. The snapshot fields are
 `Ticket.url` / `TicketSnapshot.url`, both optional.
@@ -233,29 +233,8 @@ it. The snapshot fields are
 Code: `src/adapters/github/tracker.ts` (GraphQL node fields), `src/adapters/gitlab/parse.ts` and
 `src/adapters/gitea/parse.ts` (list parsing), `src/panel/ticket-list.tsx` (the copy entry point),
 `src/panel/external-link.tsx` (click and modifier routing) and `src/worker/link-open-service.ts`
-(opening links in an Orca tab or the external browser).
+(opening links in an Alma tab or the external browser).
 Introduced in #17.
 
 _Avoid_: calling the number text (`#15`) a ticket link — it is a reference and does not open
 anything; also avoid having the panel build URLs itself.
-
-## Publish tree
-
-The set of files in the commit a version tag points at: the bytes Orca installs and the catalog sees.
-
-- A Git tree is the only distribution carrier: the npm registry and Release attachments are not Orca
-  plugin channels.
-- Four build artifacts are committed: the worker entry, the panel page, the panel script and the panel
-  theme styles; generate them with `pnpm build:release`; source maps are not committed.
-- `main` is also the default branch: versionless installs read this commit, pinned installs use
-  `vX.Y.Z`.
-- The repository root must not contain symlinks, submodules or unknown entries.
-- The publish-readiness check (`pnpm release:check`) is the only gate: it exports the publish tree
-  from HEAD, runs Orca's validation, rebuilds and compares the artifacts in the tree, checks the
-  version tag, license and topic, and finally prints the catalog entry.
-
-Code: `scripts/release-check.mjs` (runner), `scripts/lib/publish-readiness.mjs` (verdict). Introduced
-in #11.
-
-_Avoid_: treating an `orca plugin dev load` development folder as a distribution format — it never
-goes through a Git tree and is never listed by the catalog.

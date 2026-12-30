@@ -12,7 +12,7 @@
 - **技能正文**（`skills/*/SKILL.md`）只用英文：它们是提示词内容，不是界面文案，不跟随面板语言设置。
 - **面板界面**通过 `language` 插件设置（`auto` / `zh-CN` / `en`）在运行时切换语言。
   消息目录在 `src/protocol/i18n.ts`；`src/panel/i18n-guard.test.ts` 拦住面板组件里的中文字面量。
-- **插件清单字符串**（`orca-plugin.json` 的描述与命令标题）用英文：Orca 清单 schema 没有按语言
+- **插件清单字符串**（`manifest.json` 的描述与命令标题）用英文：Alma 清单 schema 没有按语言
   分字段的能力。面板内部渲染的内容全部跟随语言设置。
 
 ## 指南

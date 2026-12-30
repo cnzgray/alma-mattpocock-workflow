@@ -1,21 +1,19 @@
 {
-  "name": "orca-mattpocock-workflow",
+  "name": "alma-mattpocock-workflow",
   "version": "0.10.0",
   "private": true,
   "type": "module",
-  "description": "Orca 插件：在右侧栏运行 mattpocock/skills 工作流面板",
+  "description": "MattWorkflow for Alma",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "build:release": "node scripts/build.mjs --release",
-    "release:check": "node scripts/release-check.mjs",
-    "pack:plugin": "node scripts/pack.mjs",
-    "prepare": "node scripts/build.mjs",
-    "dev": "node scripts/build.mjs --watch",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "smoke": "node scripts/smoke.mjs",
+    "pack:plugin": "pnpm build && pnpm smoke && node scripts/pack.mjs",
+    "install:plugin": "pnpm build && pnpm smoke && node scripts/install.mjs"
   },
   "dependencies": {
     "react": "19.3.1",
@@ -29,5 +27,6 @@
     "happy-dom": "21.0.4",
     "typescript": "5.9.3",
     "vitest": "5.1.0"
-  }
+  },
+  "packageManager": "pnpm@12.6.0"
 }

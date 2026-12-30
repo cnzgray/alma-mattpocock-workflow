@@ -1,61 +1,81 @@
-/**
- * 构建产物的冒烟校验：产物存在、面板页面自洽、清单被 Orca 认可。
- * 只读检查，不加载插件。
- */
-import { readFile, stat } from 'node:fs/promises'
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 
-import { PLUGIN_ARTIFACTS } from './lib/publish-readiness.mjs'
-
-const rootDir = resolve(import.meta.dirname, '..')
-
-const failures = []
-
-async function exists(relative) {
-  try {
-    const info = await stat(resolve(rootDir, relative))
-    return info.isFile()
-  } catch {
-    return false
+const home = await mkdtemp(resolve(tmpdir(), 'mattwf-'))
+process.env.HOME = home
+const workspace = resolve(home, 'project')
+await mkdir(workspace)
+process.env.ALMA_CLI_COMMAND = resolve(home, 'alma')
+await writeFile(process.env.ALMA_CLI_COMMAND, `#!/bin/sh
+case "$1" in
+  --version) echo "alma 0.4.3202";;
+  thread) echo '{"id":"demo","workspaceId":"test"}';;
+  project) echo '${JSON.stringify({id:'test',path:workspace})}';;
+  *) exit 1;;
+esac
+`, {mode:0o700})
+const require = createRequire(import.meta.url)
+const manifest = require('../dist/manifest.json')
+assert.equal(manifest.id, require('../package.json').name)
+assert.equal(manifest.version, require('../package.json').version)
+const { activate } = require('../dist/' + manifest.main)
+const data = new Map()
+const commands = []
+const replies = []
+let disposed = 0
+const disposable = { dispose() { disposed++ } }
+let send, toggle, changed
+const instance = activate({
+  logger: {info(){}},
+  chat: {async getActiveThread(){ return {id:"demo"} }},
+  storage: {local:{async get(k){return data.get(k)},async set(k,v){data.set(k,v)}}},
+  commands:{register(id){ commands.push(id); return disposable }},
+  events:{on(name, callback){ assert.equal(name, 'thread.activated'); changed = callback; return disposable }},
+  ui:{
+    createPanel({html}) {
+      assert.match(html, /id="root"/)
+      assert.match(html, /<style>/)
+      assert.match(html, /<script>/)
+      assert.equal(html.match(/<\/script>/gi).length, 1)
+      return {
+        ...disposable, toggle(){toggle=true},
+        postMessage(message){replies.push(message)},
+        onMessage(fn){send=fn; return disposable},
+      }
+    },
+    createToolbarButton({onClick}) {onClick(); return disposable},
+  },
+})
+try {
+  assert.equal(toggle, true)
+  assert.deepEqual(commands, manifest.contributes.commands.map(c => c.id))
+  const request = async (method, params) => {
+    await send({type:'request', id:'1', method, params})
+    const response = replies.pop()
+    assert.equal(response.type, 'response')
+    assert.equal(response.id, '1')
+    return response
   }
+  const claim = (await request('workspace.current',{})).result
+  assert.equal(claim.ok,true)
+  assert.equal(claim.result.root, (await import('node:fs')).realpathSync(workspace))
+  assert.ok(claim.result.contextKey)
+  const stale = await request('ticket.update',{workspaceRoot:claim.result.root, contextKey:'stale'})
+  assert.equal(stale.result.ok,false)
+  const key = 'language'
+  assert.equal((await request('storage.set',{key,value:'en'})).result,null)
+  assert.equal((await request('storage.get',{key})).result,'en')
+  assert.ok((await request('storage.set',{key:'workspace-selection'})).error)
+  assert.ok((await request('workspace.list',{})).error)
+  assert.equal((await request('link.open',{url:'file:///etc/passwd',destination:'alma'})).result.ok,false)
+  changed()
+  assert.equal(replies.pop().event, 'workspace.changed')
+} finally {
+  instance.dispose()
+  await rm(home, {recursive:true,force:true})
 }
-
-async function requireFile(relative, label) {
-  if (await exists(relative)) {
-    console.log(`ok   ${label}: ${relative}`)
-    return true
-  }
-  failures.push(`${label} 缺失: ${relative}`)
-  console.log(`FAIL ${label} 缺失: ${relative}`)
-  return false
-}
-
-for (const { path, label } of PLUGIN_ARTIFACTS) {
-  await requireFile(path, label)
-}
-
-if (await exists('dist/panel/panel.html')) {
-  const html = await readFile(resolve(rootDir, 'dist/panel/panel.html'), 'utf8')
-  if (html.includes('./panel.js')) {
-    console.log('ok   面板页面引用面板脚本')
-  } else {
-    failures.push('面板页面没有引用 panel.js')
-    console.log('FAIL 面板页面没有引用 panel.js')
-  }
-}
-
-if (await exists('dist/panel/panel.js')) {
-  const bundle = await readFile(resolve(rootDir, 'dist/panel/panel.js'), 'utf8')
-  if (bundle.includes('createRoot') || bundle.includes('react-dom')) {
-    console.log('ok   面板脚本自带 React 运行时')
-  } else {
-    failures.push('面板脚本里没有 React 运行时')
-    console.log('FAIL 面板脚本里没有 React 运行时')
-  }
-}
-
-if (failures.length > 0) {
-  console.error(`\n${failures.length} 项失败`)
-  process.exit(1)
-}
-console.log('\n冒烟校验通过')
+assert.equal(disposed,6)
+console.log('Alma activation, panel, RPC, preferences, events and disposal passed')

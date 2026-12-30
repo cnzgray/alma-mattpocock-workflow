@@ -13,7 +13,7 @@ export type LogSink = (
 ) => void
 
 /**
- * 把日志接到 Orca 的 worker 日志上。
+ * 把日志接到 插件的 worker 日志上。
  * @param orca - worker API。
  * @returns 日志出口。
  */

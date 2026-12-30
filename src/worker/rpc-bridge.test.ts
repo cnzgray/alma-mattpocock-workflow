@@ -83,7 +83,7 @@ function recordingServices(): {
         seen.push({ method: LINK_OPEN_METHOD, params: input })
         return Promise.resolve({
           ok: true,
-          result: { opened: true, destination: 'orca' as const },
+          result: { opened: true, destination: 'alma' as const },
         })
       },
     },
@@ -163,14 +163,14 @@ describe('面板 RPC 桥', () => {
     })
 
     const result = await handlers.get(LINK_OPEN_METHOD)?.(
-      { url: 'https://example.com', destination: 'orca' },
+      { url: 'https://example.com', destination: 'alma' },
       panelContext,
     )
 
-    expect(result).toEqual({ ok: true, result: { opened: true, destination: 'orca' } })
+    expect(result).toEqual({ ok: true, result: { opened: true, destination: 'alma' } })
     expect(services.seen.at(-1)).toEqual({
       method: LINK_OPEN_METHOD,
-      params: { url: 'https://example.com', destination: 'orca' },
+      params: { url: 'https://example.com', destination: 'alma' },
     })
   })
 
@@ -236,7 +236,7 @@ describe('面板 RPC 桥', () => {
     expect(services.seen[0]?.params).toEqual({ workspaceRoot: '/repo/a' })
   })
 
-  it('面板显式给了工作区时直接用它', async () => {
+  it('拒绝未核验的工作区路径', async () => {
     const { orca, handlers } = fakeOrca()
     const services = recordingServices()
 
@@ -261,7 +261,7 @@ describe('面板 RPC 桥', () => {
       },
     )
 
-    expect(services.seen[0]?.params).toEqual({ workspaceRoot: '/repo/picked', ref: '#1', number: 1 })
+    expect(services.seen).toHaveLength(0)
   })
 
   it('显式选择后，省略 workspaceRoot 的请求与刷新命令沿用同一工作区', async () => {
@@ -281,11 +281,11 @@ describe('面板 RPC 桥', () => {
       log,
     })
 
-    await handlers.get(RPC_METHODS.ticketGet)?.(
-      { workspaceRoot: '/repo/b', ref: '#1', number: 1 },
-      panelContext,
-    )
-
+    const {contextKey} = await workspace.resolve()
+    const choose = handlers.get(WORKSPACE_CURRENT_REQUEST)!
+    expect(await choose({choice:'/repo/b', contextKey:'stale'}, panelContext)).toMatchObject({ok:false})
+    expect(await choose({choice:'/repo/other', contextKey}, panelContext)).toMatchObject({ok:false})
+    expect(await choose({choice:'/repo/b', contextKey}, panelContext)).toMatchObject({ok:true})
     await handlers.get(RPC_METHODS.snapshotGet)?.({}, panelContext)
     expect(services.seen.at(-1)?.params).toEqual({ workspaceRoot: '/repo/b' })
 
@@ -434,4 +434,43 @@ it('Bot RPC rejects raw paths, stale edits and worktrees, and a late same-number
   expect(await request(RPC_METHODS.ticketWorktree, y)).toMatchObject({ ok: false })
   expect(writes).toEqual([])
   expect(services.seen.map(r => r.method)).toEqual([RPC_METHODS.ticketGet])
+})
+
+it('Alma rejects unbound requests and rechecks the thread before writing and before delivery', async () => {
+  const { orca, handlers } = fakeOrca()
+  const services = recordingServices()
+  let contextKey = 'thread-A'
+  const root = '/repo'
+  const candidate = { id: 'p', path: root, kind: 'folder' as const, name: 'p', branch: null, project: null }
+  const workspace = {
+    resolve: async () => ({ status: 'resolved' as const, contextKey, root, candidate }),
+    invalidate() {},
+    async prefer() {},
+  }
+  let writes = 0
+  registerRpcHandlers(orca, {
+    ...services, log, workspace,
+    guarded: verify => ({
+      ...services,
+      ticket: {
+        async handle(method, params) {
+          contextKey = 'thread-B'
+          if (method === RPC_METHODS.ticketUpdate) {
+            await verify()
+            writes++
+          }
+          return services.ticket.handle(method, params)
+        },
+      },
+    }),
+  })
+  const update = handlers.get(RPC_METHODS.ticketUpdate)!
+  const input = { workspaceRoot: root, contextKey, ref: '#1', number: 1 }
+  for (const invalid of [{}, {workspaceRoot: root}, {...input, workspaceRoot:'/unrelated'}, {...input, contextKey:'old'}]) {
+    expect(await update(invalid, panelContext)).toMatchObject({ok:false})
+  }
+  await expect(update(input, panelContext)).rejects.toThrow('工程已切换')
+  expect(writes).toBe(0)
+  contextKey = 'thread-A'
+  await expect(handlers.get(RPC_METHODS.ticketGet)!(input, panelContext)).rejects.toThrow('工程已切换')
 })

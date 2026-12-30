@@ -1,8 +1,8 @@
 /**
  * 外链打开服务：面板点击链接后，由 worker 负责真正打开。
  *
- * 两条路分开走，互不依赖 Orca 的“链接默认在站内打开”设置：
- * - `orca`：调 Orca 命令行 `tab create` 在当前工作区建浏览器标签页并聚焦；
+ * 两条路分开走，互不依赖 Alma 的“链接默认在站内打开”设置：
+ * - `alma`：调 Alma 命令行 `iab goto` 导航内置浏览器；
  * - `external`：调系统默认打开命令（macOS `open`、Linux `xdg-open`、Windows `start`）。
  */
 import { isRecord } from '../core/json.ts'
@@ -13,23 +13,23 @@ import type {
   LinkOpenResult,
 } from '../protocol/link-open.ts'
 import { ERROR_CODES, type ErrorCode, type RpcResult } from '../protocol/tracker.ts'
-import { resolveOrcaCli } from './orca-cli.ts'
+import { resolveAlmaCli } from './alma-cli.ts'
 
 /** 打开一个链接最多等这么久；命令行异常或浏览器卡住时不让面板一直转圈。 */
 export const LINK_OPEN_TIMEOUT_MS = 15_000
 
-/** 链接长度上限，与 Orca host 的 shell.openExternal 校验保持一致。 */
+/** 链接长度上限，与 Alma host 的 shell.openExternal 校验保持一致。 */
 const MAX_URL_LENGTH = 8192
 
 /** 外链打开服务依赖。 */
 export interface LinkOpenServiceDeps {
-  /** 命令执行器；Orca 命令行与系统打开命令共用。 */
+  /** 命令执行器；Alma 命令行与系统打开命令共用。 */
   readonly run: CommandRunner
-  /** 读取当前工作区根目录；认不到时返回 null，标签页交给 Orca 的当前工作区。 */
+  /** 读取当前工作区根目录；认不到时返回 null，标签页交给 Alma 的当前工作区。 */
   readonly getWorkspaceRoot: () => Promise<string | null>
   /** 平台覆盖；测试注入，正式代码用 `process.platform`。 */
   readonly platform?: NodeJS.Platform | undefined
-  /** Orca 命令行候选；测试注入固定候选。 */
+  /** Alma 命令行候选；测试注入固定候选。 */
   readonly candidates?: (() => readonly string[]) | undefined
 }
 
@@ -64,23 +64,23 @@ async function openLink(
     return failure(ERROR_CODES.invalidParams, '缺少链接地址与打开方式。')
   }
   const destination = input['destination']
-  if (destination !== 'orca' && destination !== 'external') {
-    return failure(ERROR_CODES.invalidParams, '打开方式只能是 orca 或 external。')
+  if (destination !== 'alma' && destination !== 'external') {
+    return failure(ERROR_CODES.invalidParams, '打开方式只能是 alma 或 external。')
   }
   const url = normalizeUrl(input['url'], destination)
   if (url === undefined) {
     return failure(
       ERROR_CODES.invalidParams,
-      destination === 'orca' ? '只能打开 http(s) 链接。' : '只能打开 http(s) 或 mailto 链接。',
+      destination === 'alma' ? '只能打开 http(s) 链接。' : '只能打开 http(s) 或 mailto 链接。',
     )
   }
-  return destination === 'orca' ? await openInOrca(deps, url) : await openExternal(deps, url)
+  return destination === 'alma' ? await openInAlma(deps, url) : await openExternal(deps, url)
 }
 
 /**
  * 校验并归一化链接地址。
  * @param raw - 面板传来的原始地址。
- * @param destination - 打开目标；Orca 标签页只接受 http(s)。
+ * @param destination - 打开目标；Alma 标签页只接受 http(s)。
  * @returns 规范化后的 URL；不合法时是 undefined。
  */
 function normalizeUrl(raw: unknown, destination: LinkOpenDestination): string | undefined {
@@ -98,42 +98,28 @@ function normalizeUrl(raw: unknown, destination: LinkOpenDestination): string | 
   return undefined
 }
 
-/** 在 Orca 当前工作区新建浏览器标签页。 */
-async function openInOrca(
+/** 在 Alma 内置浏览器打开链接。 */
+async function openInAlma(
   deps: LinkOpenServiceDeps,
   url: string,
 ): Promise<RpcResult<LinkOpenResult>> {
   const workspaceRoot = await deps.getWorkspaceRoot().catch(() => null)
-  const cli = await resolveOrcaCli(deps.run, {
+  const cli = await resolveAlmaCli(deps.run, {
     ...(deps.candidates === undefined ? {} : { candidates: deps.candidates() }),
     ...(workspaceRoot === null ? {} : { cwd: workspaceRoot }),
   })
   if (cli === undefined) {
     return failure(
-      ERROR_CODES.orcaMissing,
-      '未找到 Orca 命令行，请先安装 Orca 或在环境检查里设置 ORCA_CLI_COMMAND。',
+      ERROR_CODES.almaMissing,
+      '未找到 Alma 命令行，请先安装 Alma 或在环境检查里设置 ALMA_CLI_COMMAND。',
     )
   }
-  const args = [
-    'tab',
-    'create',
-    '--url',
-    url,
-    ...(workspaceRoot === null ? [] : ['--worktree', `path:${workspaceRoot}`]),
-    '--focus',
-    '--json',
-  ]
+  const args = ['iab', 'goto', url]
   try {
-    const output = await deps.run(cli.command, args, {
-      ...(workspaceRoot === null ? {} : { cwd: workspaceRoot }),
-      timeoutMs: LINK_OPEN_TIMEOUT_MS,
-    })
-    if (!tabCreated(output.stdout)) {
-      return failure(ERROR_CODES.internal, 'Orca 返回的浏览器标签页创建结果格式不正确。')
-    }
-    return { ok: true, result: { opened: true, destination: 'orca' } }
+    await deps.run(cli.command, args, { timeoutMs: LINK_OPEN_TIMEOUT_MS })
+    return { ok: true, result: { opened: true, destination: 'alma' } }
   } catch (error) {
-    return failure(ERROR_CODES.internal, `在 Orca 中打开链接失败：${cliFailureDetail(error)}`)
+    return failure(ERROR_CODES.internal, `在 Alma 中打开链接失败：${cliFailureDetail(error)}`)
   }
 }
 
@@ -167,23 +153,7 @@ function externalOpenCommand(
   return ['xdg-open', [url]]
 }
 
-/** `orca tab create --json` 成功时带一个 browserPageId。 */
-function tabCreated(stdout: string): boolean {
-  try {
-    const value: unknown = JSON.parse(stdout)
-    if (!isRecord(value) || value['ok'] !== true) return false
-    const result = value['result']
-    return (
-      isRecord(result) &&
-      typeof result['browserPageId'] === 'string' &&
-      result['browserPageId'].length > 0
-    )
-  } catch {
-    return false
-  }
-}
-
-/** 命令失败诊断：优先 Orca 的 JSON 错误信封，其次标准错误第一行。 */
+/** 命令失败诊断：优先 Alma 的 JSON 错误信封，其次标准错误第一行。 */
 function cliFailureDetail(error: unknown): string {
   if (error instanceof CommandError) {
     const envelope = parseErrorEnvelope(error.stdout)

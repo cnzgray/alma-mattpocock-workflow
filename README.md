@@ -1,12 +1,30 @@
 English | [简体中文](README.zh-CN.md)
 
-# orca-mattpocock-workflow
+# alma-mattpocock-workflow
 
-An Orca plugin that runs the [mattpocock/skills](https://github.com/mattpocock/skills) workflow as a
+An Alma plugin that runs the [mattpocock/skills](https://github.com/mattpocock/skills) workflow as a
 ticket panel in the right sidebar.
 
 Ticket triage rules, triage labels, prompt gestures and workflow help all live in this repository.
-The interaction is designed around the capabilities Orca plugins actually expose.
+
+## Local installation
+
+Use Alma Desktop 0.4.3202, Git, Node.js 24 and pnpm 12.6.0. Start Alma and run these commands at the repository root.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm run install:plugin
+```
+
+Click the flag in an existing conversation's composer to open the dock. The installer enables dist via Alma's loopback API and stops if the same plugin already exists. Disable or uninstall it in Alma settings. See the [development guide](docs/development.md) for isolated checks.
+
+## Workspace and actions
+
+The worker resolves the active thread's workspaceId against local projects. Pick a directory for multi-root projects. If a Bot DM or Herdr session lacks a reliable binding, select a verified candidate before loading tickets. Changing threads triggers a new check. The plugin does not read the previous host's Bot database.
+
+The panel exchanges messages through Alma and stores view preferences by repository. Links navigate the in-app browser via `alma iab goto`. Shift+Cmd-click (Shift+Ctrl elsewhere) opens the system browser. Switch between English and Chinese in the panel.
+
+Install mattwf-bug and mattwf-feature explicitly in Environment Check. Set skillCommand to claude, omp or codex to match your client. Without a reliable agent signal, auto uses the last remembered style or the Claude default. Paste and send copied prompts yourself. Worktree creation opens a new or existing Git worktree in Herdr without submitting a development task.
 
 ## Views
 
@@ -25,7 +43,7 @@ The interaction is designed around the capabilities Orca plugins actually expose
   Hovering the row content opens a preview with every label, the people, absolute times, blockers,
   the parent, and a plain-text excerpt plus comment count (both ride in the list snapshot, with no
   extra request). A remote ticket that can be started also gets a "Create worktree" action that
-  creates an Orca-managed worktree in one click. The toolbar's "Row details" icon opens four
+  creates a Git worktree in one click. The toolbar's "Row details" icon opens four
   row-display
   toggles — author, created time, updated time, assignees — with author and created time on by
   default. Assignees are plain remote logins (at most two, then `+N`). The time area no longer
@@ -38,99 +56,11 @@ The interaction is designed around the capabilities Orca plugins actually expose
   blocked, the "Blocked N" badge expands into blocker rows with ref, title and state; opening one
   shows that ticket, and Back first returns to the blocked ticket before returning to the list.
   Backends without dependency edges keep the badge read-only.
-- **Environment check**: checks the main directory, backend selection, Orca CLI, CLI install and
+- **Environment check**: checks the main directory, backend selection, Alma CLI, CLI install and
   login, repository reachability, workspace initialization, the local ticket directory and the skills
   the panel uses. Every failure comes with an executable remedy.
 - **Workflow help**: intake and triage state machines, feature chain, bug chain, interview vs. diagram,
   and the review / PR flow after implementation.
-
-## Capability boundaries and tradeoffs
-
-Orca defines what a plugin may do. These are the choices this plugin makes inside those boundaries:
-
-| Capability | What this plugin does | Why |
-|---|---|---|
-| Put a prompt into the current session | **Copy the prompt** | Orca plugins cannot write a session draft; the user pastes it |
-| Put a prompt into a new session | Not provided | Orca's `agent.launch` starts terminal agents, which is not a session draft |
-| Register runtime skills `/mattwf-feature`, `/mattwf-bug` | Skill files ship with the plugin and the environment check installs them | Orca plugins cannot contribute skills (`contributes.skills` is reserved) |
-| Plugin-private HTTP routes | In-process panel ↔ worker bridge (`orca.plugin.request`) | The panel and worker belong to the same plugin; use the bridge directly |
-| Cache directory under the host data root | `~/.orca-mattpocock-workflow/cache/` | Orca has no matching data root |
-| Browser `localStorage` for view preferences | `orca.storage` | Plugin-private storage; filters, sorting, people toggles and row-display toggles are kept per repository |
-| Host `subprocess` service | `node:child_process` inside the worker | The worker is a separate Node process |
-
-"Create worktree" only goes through Orca's own CLI (`orca worktree create`), never a bare
-`git worktree`. The branch name is derived from the ticket with the repository convention
-(`feat/4-…` / `bugfix/1-…`), the ticket link is attached to the new worktree, and Orca switches to
-the new workspace afterwards. If a workspace already exists on the same branch, the existing result
-is returned and nothing is created twice. Self-hosted Gitea / GitHub `/issues/<n>` URLs have no
-provider route Orca recognizes, so the plugin omits `--reference` and puts the ticket link into
-`--comment`; the worktree is still created. `/pull/<n>`, `/pulls/<n>` and GitLab's
-`/-/issues|merge_requests/<n>` stay attached.
-
-Triage semantics are one set: ready / blocked / closed, triage labels (`needs-triage`, `wontfix`,
-`ready-for-human` …), `Blocked by:` parsing and GitLab native blocking merged into the same model.
-
-## Install and update intake skills
-
-As an alternative to the plugin’s environment check, use the [Skills CLI](https://github.com/vercel-labs/skills)
-to install `mattwf-bug` and `mattwf-feature` globally for your user account. This requires Node.js
-22.20 or later and Git access to this private repository.
-
-```bash
-npx skills add cnzgray/orca-mattpocock-workflow -g --skill mattwf-bug mattwf-feature
-```
-
-Upgrading the plugin does not update installed skills. If you installed them with the command above,
-update just these two skills with:
-
-```bash
-npx skills update -g mattwf-bug mattwf-feature
-```
-
-## How the workspace is resolved
-
-Orca's right sidebar is global, so the panel has no "current session workspace" to read. The worker
-tries, in order:
-
-1. The workspace the user explicitly picked in the panel's candidate list. The pick is stored in the
-   current focus context and in plugin-private storage, so it survives worker restarts and panel
-   reloads; only a change of focus context invalidates it.
-2. An exact match between the focused workspace's display name and the workspace name (ignoring case
-   and surrounding whitespace), then a fallback to the repository name. Blank display names do not
-   participate, and a display name equal to the branch name is not treated as a unique clue:
-   unnamed workspaces fall back to their branch name, and `main` is shared by many workspaces.
-3. A duplicate display name is narrowed by branch.
-4. If names still collide, the working directory in the terminal title is read (`~/path/to/repo`
-   works too); a unique hit wins.
-5. If the workspace is still unknown, the panel lists candidates (project · name · branch · path,
-   each with a "Use" action) and the user picks one. The same candidate list is pushed once; failures
-   are not retried periodically, only when the focus context changes or the user refreshes.
-
-The worker-side `workspace.readContext` carries a workspace id (the same id as `workspace.list`).
-With an id, the worker claims the workspace by id and identifies the "current context" by id, so two
-repositories' `main` branches never mix. Older hosts that do not provide an id fall back to the rules
-above using display name + branch; in that case two workspaces with the same name and branch cannot be
-distinguished, and an explicit pick is remembered at that granularity.
-
-### Bot Home
-
-On a local Bot Home, the panel follows the project linked in Orca settings. It loads a verified
-single repository automatically. For projects with several members, choose a verified local
-Git repository even when only one is ready. The choice belongs to the active profile, Bot,
-project and member set. An unbound Home uses local Markdown. If verification fails, the panel
-clears old tickets. Recheck or open the repository workspace directly.
-
-While visible, the panel checks every three seconds. Returning to the foreground, refreshing
-and writing trigger verification. Changes become visible after Orca persists them. Bot tickets
-use in-memory snapshots for the current target. Ordinary workspaces keep the directory cache.
-
-Turn off **Follow local Bot projects** in plugin settings to stop binding reads. By default,
-the trusted worker uses the operating system account to check the Home marker and active
-profile. It queries Bot identity, project membership, remote identity and setup metadata
-through the host's read-only SQLite driver and checks them against Orca CLI, host lists
-and Git. It never writes the Orca database or saves raw binding records. This private format
-was tested on macOS with Orca 1.4.326 and Host API 1.10. Remote hosts, path-only members,
-unknown formats, maintenance and missing drivers prevent automatic loading.
 
 ## Ticket backends
 
@@ -147,7 +77,7 @@ GitHub fetches `viewer.login` and `assignees[].login` in the same GraphQL query;
 responses already carry assignees, plus one separate identity lookup. Local Markdown has no creators
 or assignees, so the people-filter row is not shown.
 
-The local snapshot store (`~/.orca-mattpocock-workflow/cache/`) keeps one directory per cache key:
+The local snapshot store (`~/.alma-mattpocock-workflow/cache/`) keeps one directory per cache key:
 each write stores the signed-in user and each ticket's assignees, committing in the order
 "ticket files → change log → meta". Its format version is now 4; entries of older versions are
 treated as no cache, so the first open after upgrading does one full refetch. When the identity
@@ -189,148 +119,6 @@ pointer to a missing ticket, to itself or across features counts as no parent. A
 comment does not change the hierarchy. Incremental refreshes also read the parent files referenced
 by changed tickets, so changing only a child file never loses its parent.
 
-## Development and publishing
+## License and origin
 
-Development loads the plugin through an Orca development folder; publishing distributes it as a Git
-tree. Both use the same build, but the publish tree must contain the built artifacts.
-
-### Development
-
-Load the development plugin with the Orca CLI:
-
-```bash
-pnpm install      # builds once
-pnpm typecheck
-pnpm test
-pnpm build        # artifacts: dist/worker/main.mjs, dist/panel/panel.{html,js,css}
-
-orca plugin dev load .    # prints an approval fingerprint; rerun with the --approve command it prints
-orca plugin dev watch .   # streams logs and reloads; --shot ./shots --shot-panel tickets saves panel shots
-```
-
-After changing `src/`, run `pnpm build` before `orca plugin dev reload`; the worker runs the
-artifacts in `dist/`. If you add or rename an RPC handler and `reload` still reports
-`unknown_method: no panel handler named …`, the old worker is still running: force a new one with
-`orca plugin dev unload . && orca plugin dev load .`. The full development flow — approval
-fingerprints, debugging worker requests, emitting events, logs and screenshots — is in
-[docs/development.md](docs/development.md).
-
-Only four files under `dist/` are committed: the worker entry, the panel page, the panel script and
-the panel theme styles. Source maps are generated locally and are not committed. Cloning the
-repository and running `pnpm install` builds once; you do not need to commit artifacts during
-development.
-
-To install it as a regular local plugin (instead of dev load), use a folder install:
-
-```bash
-pnpm build && pnpm run pack:plugin        # produces .orca/plugin-package
-orca plugin dev unload .
-orca plugin install .orca/plugin-package   # the first time, rerun with --approve <fingerprint> as prompted
-```
-
-The repository root cannot be installed directly — the symlinks in `node_modules` are rejected; see
-[docs/development.md](docs/development.md#installing-as-a-regular-local-plugin) for details and
-updates.
-
-### Publishing
-
-The publish tree is the set of files in the commit a version tag points at. Orca installs only from a
-Git tree: npm registry and Release attachments are not channels. Pasting an address such as
-`…/releases/download/…` into `orca plugin install` does not fail; it resolves to the default branch
-and installs a source tree with no artifacts.
-
-The publish tree must satisfy:
-
-- The four build artifacts are committed: `dist/worker/main.mjs`, `dist/panel/panel.html`,
-  `dist/panel/panel.js` and `dist/panel/theme.css`; generate them with `pnpm build:release`; source
-  maps are not committed;
-- The repository root contains no symlinks, submodules or unknown entries (Orca's content validation
-  rejects them);
-- `LICENSE` and the manifest's `license` field agree;
-- The manifest `version` matches the annotated `vX.Y.Z` tag;
-- `main` is the default branch: versionless installs read this commit;
-- The repository is public and carries the `orca-plugin` topic (the catalog condition; a private
-  repository can only be installed by Git URL).
-
-Tag the release commit with an annotated tag, then run the single gate. The check targets `HEAD`, so a
-missing tag fails immediately:
-
-```bash
-git tag -a v0.10.0 -m v0.10.0
-pnpm release:check
-```
-
-It exports the publish tree from the current commit, runs Orca's own offline validator, rebuilds and
-compares the four artifacts, checks the version tag, license, topic and repository visibility, and
-prints an entry ready to paste into a catalog file. It needs the local Orca CLI; `gh` is only used to
-read the topic and visibility and degrades to a warning when unavailable.
-
-Push the commit and tag after it passes:
-
-```bash
-git push origin HEAD v0.10.0
-```
-
-Users install a pinned version:
-
-```bash
-orca plugin install cnzgray/orca-mattpocock-workflow@v0.10.0
-```
-
-The first install requires one approval; the approval page lists capabilities and contributions.
-Adding capabilities, commands, panels or event subscriptions, or raising the execution tier, triggers
-a new approval. Listing status:
-`https://www.onorca.dev/plugins/cnzgray/orca-mattpocock-workflow`.
-
-## Languages
-
-- The panel follows the `language` plugin setting (`auto` / `zh-CN` / `en`); `auto` follows Orca's
-  locale. Message catalogs live in `src/protocol/i18n.ts`.
-- Public documentation is maintained in English and Simplified Chinese (`*.zh-CN.md`). Agent
-  operating docs (`AGENTS.md`, `CLAUDE.md`, `docs/agents/`) and skill prompts are English only,
-  because they address agents rather than users.
-- Orca's manifest schema has no per-locale fields, so the manifest description and command titles are
-  English; everything rendered inside the panel is localized. The documentation index and language
-  policy are in [docs/README.md](docs/README.md).
-
-## Skill command style
-
-Copied skill gestures follow the style of the client they are pasted into. Clients disagree on the
-gesture, and a wrong one means the skill never loads (skills with `disable-model-invocation` can
-only be invoked explicitly by the user):
-
-| Client      | Gesture          | Example               |
-| ----------- | ---------------- | --------------------- |
-| Claude Code | `/skill-name`    | `/implement #40`      |
-| omp         | `/skill:skill-name` | `/skill:implement #40` |
-| Codex       | `$skill-name`    | `$implement #40`      |
-
-The style is decided in this order:
-
-1. The `skillCommand` plugin setting (`auto` / `claude` / `omp` / `codex`), picked in Orca's
-   settings. A concrete choice wins; `auto` falls through.
-2. Automatic detection: the agents running in Orca's focused workspace. `omp` / `pi` count as omp,
-   `codex` as codex, `claude` / `openclaude` / `opencode` / `grok` and friends as Claude Code.
-   Unknown agent kinds do not vote, and two styles running at once count as ambiguous. Detection
-   needs the `agent:read` capability, so the plugin asks for approval once after an update.
-3. The style detected last time (kept in the plugin's private storage): used when no agent is open.
-4. The default Claude Code style, matching the upstream matt skills, so existing users see no
-   change.
-
-Detection happens at copy time: start another client and the gesture follows, without reopening the
-panel.
-
-## Known limitations
-
-- Prompts can only be copied, not written into a session: Orca plugins have no session draft API.
-- The upstream matt skills (`mattpocock/skills`) hardcode `/command` gestures in their own bodies.
-  The plugin only owns the gestures it produces; changing the upstream bodies is a change in that
-  repository.
-- The plugin cannot register runtime skills. [Install the intake skills](#install-and-update-intake-skills)
-  through the environment check or `npx skills`.
-- Backend CLIs (`gh` / `glab` / `tea`) are invoked directly inside the worker process using the
-  user's PATH, without Orca's own CLI resolution and WSL fallback.
-
-## License
-
-MIT
+[MIT](LICENSE) · [Source snapshot](SOURCE.md)

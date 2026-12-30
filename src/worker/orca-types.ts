@@ -1,7 +1,7 @@
 /**
- * Orca worker API 的最小本地声明。
+ * 内部 worker API 声明，保留源快照类型名。
  *
- * Orca 把 `orca` 对象传给 `activate(orca)`，运行时并不发布类型入口；
+ * Alma 适配层把 `orca` 对象传给 `activate(orca)`，运行时并不发布类型入口；
  * 这里只声明插件实际用到的成员，多写的成员不会带来任何约束。
  */
 
@@ -45,7 +45,7 @@ export interface OrcaWorkerStorage {
   set(key: string, value: unknown): Promise<void>
 }
 
-/** worker 拿到的 Orca API。 */
+/** worker 的内部 API。 */
 export interface OrcaWorkerApi {
   /** 宿主 API 版本；插件按它判断可用的能力。 */
   readonly api: { readonly major: number; readonly minor: number }

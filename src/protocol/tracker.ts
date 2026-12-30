@@ -34,7 +34,7 @@ export const RPC_METHODS = {
   ticketOptions: 'ticket.options',
   /** 永久删除一张工单；必须带 `confirm: 'delete'`，宿主再按权限拒绝或执行。 */
   ticketDelete: 'ticket.delete',
-  /** 为一张能开工的远端工单创建 Orca 托管的 worktree；同分支已存在时返回既有工作区。 */
+  /** 为一张能开工的远端工单创建 Alma 托管的 worktree；同分支已存在时返回既有工作区。 */
   ticketWorktree: 'ticket.worktree',
 } as const
 
@@ -515,17 +515,17 @@ export type TicketWorktreeParams = TicketDetailParams
  * `created` 为 false 表示同分支的工作区已经存在，本次没有新建。
  */
 export interface TicketWorktreeResult {
-  /** Orca 的 worktree 标识（`<repo-id>::<path>`）。 */
+  /** Alma 的 worktree 标识（`<repo-id>::<path>`）。 */
   readonly id: string
   /** worktree 在宿主机上的绝对路径。 */
   readonly path: string
   /** Git 分支名，例如 `feat/6-ticket-one-click`。 */
   readonly branch: string
-  /** Orca 侧边栏里的显示名；新建时与分支名同值，既有工作区沿用 Orca 记下的名字。 */
+  /** Alma 侧边栏里的显示名；新建时与分支名同值，既有工作区沿用 Alma 记下的名字。 */
   readonly name: string
   /**
    * 工单链接，取自后端详情，面板的「工单」字段用它。
-   * Orca 认不出该链接时不会挂到 worktree 上，而是降级写进注释。
+   * Alma 认不出该链接时不会挂到 worktree 上，而是降级写进注释。
    */
   readonly reference: string
   /** 本次是否真的新建了 worktree。 */
@@ -595,9 +595,9 @@ export const ERROR_CODES = {
   ticketNotFound: 'ticket-not-found',
   /** 当前后端不提供所请求的详情或写能力。 */
   capabilityUnsupported: 'capability-unsupported',
-  /** 机器上找不到可用的 Orca 命令行；环境检查里能定位到具体解决方式。 */
-  orcaMissing: 'orca-missing',
-  /** Orca 命令行存在，但创建 worktree 失败；消息里带命令行的诊断。 */
+  /** 机器上找不到可用的 Alma 命令行；环境检查里能定位到具体解决方式。 */
+  almaMissing: 'alma-missing',
+  /** Alma 命令行存在，但创建 worktree 失败；消息里带命令行的诊断。 */
   worktreeCreateFailed: 'worktree-create-failed',
   invalidParams: 'invalid-params',
   unknownMethod: 'unknown-method',
@@ -629,7 +629,7 @@ export const ERROR_BACKENDS: Readonly<
  */
 export const ENV_ISSUE_ERROR_CODES: readonly ErrorCode[] = [
   ...(Object.keys(ERROR_BACKENDS) as readonly ErrorCode[]),
-  ERROR_CODES.orcaMissing,
+  ERROR_CODES.almaMissing,
 ]
 
 /** 失败的响应体。 */

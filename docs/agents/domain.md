@@ -18,7 +18,7 @@ This repository is single-context:
 ├── docs/README.md         ← documentation index and language policy (Chinese: README.zh-CN.md)
 ├── docs/adr/              ← architecture decision records, numbered from 0001-*.md
 ├── docs/agents/           ← agent-facing conventions (this file lives here)
-├── docs/development.md    ← loading the dev plugin from the Orca CLI (canonical English)
+├── docs/development.md    ← building and installing the Alma plugin (canonical English)
 ├── docs/development.zh-CN.md ← the same flow in Chinese
 ├── src/                   ← adapters / core / panel / protocol / worker
 └── skills/                ← pool-entry skills shipped with the plugin

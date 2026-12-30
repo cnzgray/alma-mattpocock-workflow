@@ -35,11 +35,10 @@
   只认同 feature 下的另一张工单；缺失、自引用与跨 feature 都按无父级处理；
 - `snapshot-store.ts` 的格式版本升到 4：目录布局、库版本与变化集替代整份 JSON；
   快照级 `hierarchy` 与工单级 `parent`、`url` 仍然随票保存，旧版本的条目整份作废；
-- `worktree.ts` 推导 worktree 的分支名、工作区名与注释（工作区名与分支名同值），按 Orca 的 URL 路由表判定工单链接能否挂载
-  （自建 Gitea / GitHub 的 `/issues/<n>` 不挂，链接补进注释），拼装 Orca 命令行参数，并解析它的 JSON 输出；
+- `worktree.ts` 推导 Git 工作树分支名。
 - `repository-scope.ts` 解析 `git worktree list --porcelain`，给出仓库作用域（主 worktree 根目录）
   与缓存键：托管后端按仓库归并，本地 Markdown 按工作区隔离；
-- `orca-cli.ts` 决定 Orca 命令行的候选顺序并校验 `--version` 输出，Linux 上同名读屏软件会被排除。
+- `alma-cli.ts` 解析 Alma CLI 路径与版本。
 
 技能命令写法（`skill-command.ts`）：判定面板复制出去的手势用哪种前缀。规则是纯的——手动设置
 优先，其次是探测到的写法，再次是上次记住的写法，最后是 Claude Code 默认写法。agent 类型到写法的

@@ -1,7 +1,7 @@
 /**
  * 用 `node:child_process` 实现 core 的 {@link CommandRunner}。
  *
- * Orca 的 worker 是普通 Node 进程，不需要宿主的子进程服务：
+ * 插件使用 Node 兼容的子进程接口：
  * 这里只做进程生命周期与输出收集，命令语义和错误码由 adapter 决定。
  */
 import { spawn, type ChildProcess } from 'node:child_process'

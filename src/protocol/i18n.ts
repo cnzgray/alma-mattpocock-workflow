@@ -35,8 +35,8 @@ const ZH_CN = {
   'bot.unbound': '未绑定工程，使用本地工单',
   'bot.choose': '请选择工程仓库',
   'bot.identity': 'Bot 身份或工程绑定不匹配',
-  'bot.profile': '无法只读核验 Orca 配置，请检查权限或维护状态',
-  'bot.format': '不支持当前 Orca 数据格式',
+  'bot.profile': '无法只读核验 Alma 配置，请检查权限或维护状态',
+  'bot.format': '不支持当前 Alma 数据格式',
   'bot.host': '无法核验本机仓库或主机',
   'bot.setup': '本机仓库未就绪或工程查询失败',
   'bot.catalog': '工作区清单不完整或仓库不匹配',
@@ -289,7 +289,7 @@ const ZH_CN = {
   'env.title.repository.gitlab': 'GitLab 仓库可达',
   'env.title.repository.gitea': 'Gitea 仓库可达',
   'env.title.repositoryFallback': '仓库可达',
-  'env.title.orca': 'Orca 命令行可用',
+  'env.title.alma': 'Alma 命令行可用',
   'env.title.workspace': '工作区已初始化',
   'env.title.localIssues': '本地工单目录可用',
   'env.title.skill': '技能 {skill} 已安装',
@@ -345,7 +345,7 @@ const ZH_CN = {
   'env.cap.skill': '技能 {skill} 已安装',
   'env.cap.skill.impact': '相关的手势与提示词在会话里不可用。',
   'env.cap.skill.fix':
-    '把 {skill} 装到 Orca 扫描的技能目录（~/.claude/skills、~/.codex/skills、~/.agents/skills 或仓库的 .agents/skills）',
+    '把 {skill} 装到 Alma 扫描的技能目录（~/.claude/skills、~/.codex/skills、~/.agents/skills 或仓库的 .agents/skills）',
 
   // ── 环境检查：快照库 ────────────────────────────────────────────────────
   'env.cache.title': '本地快照库',
@@ -366,13 +366,13 @@ const ZH_CN = {
   'env.remedy.installCli.unnamed':
     '安装后端对应的命令行工具（gh / glab / tea），装好后重新检查。',
   'env.remedy.installCli.link': '{cli} 安装说明',
-  'env.remedy.installOrca.summary':
-    '安装 Orca，或把 ORCA_CLI_COMMAND 指到 Orca 自带的命令行；改好后重新检查。',
-  'env.remedy.installOrca.link': 'Orca 下载与文档',
+  'env.remedy.installAlma.summary':
+    '安装 Alma，或把 ALMA_CLI_COMMAND 指到 Alma 自带的命令行；改好后重新检查。',
+  'env.remedy.installAlma.link': 'Alma 下载与文档',
   'env.remedy.loginCli.named':
     '登录 {cli}；自建实例要在登录时填实例地址，登录后重新检查。',
   'env.remedy.loginCli.unnamed': '登录后端对应的命令行工具（gh / glab / tea），登录后重新检查。',
-  'env.remedy.installSkill.summary': '把 {skill} 技能装到 Orca 扫描的技能目录；装好后重新检查。',
+  'env.remedy.installSkill.summary': '把 {skill} 技能装到 Alma 扫描的技能目录；装好后重新检查。',
   'env.remedy.installSkill.unknown': '缺失技能',
   'env.remedy.installSkill.link': 'mattpocock/skills 仓库',
   'env.remedy.initWorkspace.summary': '让 agent 运行 {skill}，把工作区按面板要求初始化。',
@@ -389,8 +389,8 @@ const ZH_CN = {
   'env.remedy.checkRemoteAddress.summary': '核对 origin 指向的仓库地址；远端写错时先改正，再重新检查。',
   'env.remedy.checkNetwork.summary': '网络不可达：检查代理与网络设置，确认能访问代码托管服务后重新检查。',
   'env.remedy.checkHome.summary':
-    '宿主进程没有可用的用户主目录。在启动 Orca 的终端或服务配置里设置 HOME，然后重启 Orca；命令只核对当前环境。',
-  'env.remedy.hostLogs': 'Orca 的插件日志目录',
+    '宿主进程没有可用的用户主目录。在启动 Alma 的终端或服务配置里设置 HOME，然后重启 Alma；命令只核对当前环境。',
+  'env.remedy.hostLogs': 'Alma 的插件日志目录',
   'env.remedy.checkLogs.summary': '探测没有返回结果。宿主日志在 {logs} 下，最新一份就是本次启动的报告。',
   'env.remedy.fixBackend.summary': '修好后端选择：核对 origin 远端，或补上 glab / tea 的安装与登录。',
   'env.remedy.fixBackend.prompt':
@@ -426,7 +426,7 @@ const ZH_CN = {
   'detail.blockers.hint': '{hint}；{action}',
   'detail.blockers.openTitle': '打开 {ref}：{title}',
   'detail.blockers.toggle': '{label}：{hint}',
-  'detail.openInBrowser': '打开 {url}（默认 Orca，Shift+Cmd/Ctrl 外部浏览器）',
+  'detail.openInBrowser': '打开 {url}（默认 Alma，Shift+Cmd/Ctrl 外部浏览器）',
   'detail.createdAt': '创建于 {time}',
   'detail.updatedAt': '更新于 {time}',
   'detail.commentCount': '{n} 条评论',
@@ -514,9 +514,9 @@ const ZH_CN = {
   'worktree.actionCompact': 'worktree',
   'worktree.busy': '创建中…',
   'worktree.busyHint': '正在创建 worktree，请稍候',
-  'worktree.hint': '为这张工单创建 Orca worktree',
+  'worktree.hint': '为这张工单创建 Alma worktree',
   'worktree.aria': '{action}：{hint}',
-  'worktree.notice.created': '已创建 worktree，Orca 已切到新工作区。',
+  'worktree.notice.created': '已创建 worktree，Alma 已切到新工作区。',
   'worktree.notice.existing': '这张票已经有 worktree（已存在），没有重复创建。',
   'worktree.branch': '分支',
   'worktree.path': '路径',
@@ -542,11 +542,11 @@ const ZH_CN = {
   'error.tea-unauthenticated': 'tea 未登录该实例或令牌已失效，请运行 tea login add 后重试。',
   'error.markdown-read-failed': '读取 .scratch 里的工单失败，请检查文件读取权限。',
   'error.ticket-not-found': '找不到这张工单，它可能已被删除。',
-  'error.orca-missing': '未找到 Orca 命令行，请先在环境检查里确认安装或设置 ORCA_CLI_COMMAND。',
+  'error.alma-missing': '未找到 Alma 命令行，请先在环境检查里确认安装或设置 ALMA_CLI_COMMAND。',
   'error.viewEnvCheck': '查看环境检查',
   'error.noWorkspaceTickets': '当前会话没有工作区目录，无法读取工单。',
   'error.staleData': '数据可能不是最新的',
-  'error.bridgeUnavailable': 'Orca 插件桥不可用',
+  'error.bridgeUnavailable': 'Alma 插件桥不可用',
   'error.badResponse': 'worker 返回的响应格式不正确。',
   'error.requestFailedUnknown': '请求 worker 失败：未知错误',
   'error.requestFailed': '请求 worker 失败：{message}{suffix}',
@@ -648,8 +648,8 @@ const EN = {
   'bot.unbound': 'No project linked. Using local tickets.',
   'bot.choose': 'Select a project repository',
   'bot.identity': 'Bot or project identity mismatch',
-  'bot.profile': 'Cannot read Orca profile. Check permissions or maintenance status.',
-  'bot.format': 'Unsupported Orca profile format',
+  'bot.profile': 'Cannot read Alma profile. Check permissions or maintenance status.',
+  'bot.format': 'Unsupported Alma profile format',
   'bot.host': 'Cannot verify local host',
   'bot.setup': 'Local repository unavailable or setup lookup failed',
   'bot.catalog': 'Incomplete workspace list or repository mismatch',
@@ -894,7 +894,7 @@ const EN = {
   'env.title.repository.gitlab': 'GitLab repository reachable',
   'env.title.repository.gitea': 'Gitea repository reachable',
   'env.title.repositoryFallback': 'Repository reachable',
-  'env.title.orca': 'Orca command line available',
+  'env.title.alma': 'Alma command line available',
   'env.title.workspace': 'Workspace initialized',
   'env.title.localIssues': 'Local issues directory available',
   'env.title.skill': 'Skill {skill} installed',
@@ -956,7 +956,7 @@ const EN = {
   'env.cap.skill': 'Skill {skill} installed',
   'env.cap.skill.impact': 'The related gestures and prompts are unavailable in sessions.',
   'env.cap.skill.fix':
-    'Install {skill} into a skill directory Orca scans (~/.claude/skills, ~/.codex/skills, ~/.agents/skills, or the repository’s .agents/skills)',
+    'Install {skill} into a skill directory Alma scans (~/.claude/skills, ~/.codex/skills, ~/.agents/skills, or the repository’s .agents/skills)',
   'env.cache.title': 'Local snapshot cache',
   'env.cache.loading': 'Reading the local snapshot cache…',
   'env.cache.entriesUnknown': 'Entry count unknown',
@@ -974,15 +974,15 @@ const EN = {
   'env.remedy.installCli.unnamed':
     'Install the command-line tool for the backend (gh / glab / tea), then check again.',
   'env.remedy.installCli.link': '{cli} installation guide',
-  'env.remedy.installOrca.summary':
-    'Install Orca, or point ORCA_CLI_COMMAND at the command line bundled with Orca; then check again.',
-  'env.remedy.installOrca.link': 'Orca downloads and docs',
+  'env.remedy.installAlma.summary':
+    'Install Alma, or point ALMA_CLI_COMMAND at the command line bundled with Alma; then check again.',
+  'env.remedy.installAlma.link': 'Alma downloads and docs',
   'env.remedy.loginCli.named':
     'Sign in to {cli}; enter the instance address for a self-hosted instance, then check again.',
   'env.remedy.loginCli.unnamed':
     'Sign in to the command-line tool for the backend (gh / glab / tea), then check again.',
   'env.remedy.installSkill.summary':
-    'Install the {skill} skill into a skill directory Orca scans, then check again.',
+    'Install the {skill} skill into a skill directory Alma scans, then check again.',
   'env.remedy.installSkill.unknown': 'missing skill',
   'env.remedy.installSkill.link': 'mattpocock/skills repository',
   'env.remedy.initWorkspace.summary':
@@ -1003,8 +1003,8 @@ const EN = {
   'env.remedy.checkNetwork.summary':
     'Network unreachable: check proxy and network settings, confirm the code host is reachable, then check again.',
   'env.remedy.checkHome.summary':
-    'The host process has no usable home directory. Set HOME in the terminal or service configuration that starts Orca, then restart Orca; the command only inspects the current environment.',
-  'env.remedy.hostLogs': 'Orca’s plugin log directory',
+    'The host process has no usable home directory. Set HOME in the terminal or service configuration that starts Alma, then restart Alma; the command only inspects the current environment.',
+  'env.remedy.hostLogs': 'Alma’s plugin log directory',
   'env.remedy.checkLogs.summary':
     'The probe returned no result. Host logs are under {logs}; the newest one is this startup’s report.',
   'env.remedy.fixBackend.summary':
@@ -1040,7 +1040,7 @@ const EN = {
   'detail.blockers.hint': '{hint}; {action}',
   'detail.blockers.openTitle': 'Open {ref}: {title}',
   'detail.blockers.toggle': '{label}: {hint}',
-  'detail.openInBrowser': 'Open {url} (Orca by default, Shift+Cmd/Ctrl for external browser)',
+  'detail.openInBrowser': 'Open {url} (Alma by default, Shift+Cmd/Ctrl for external browser)',
   'detail.createdAt': 'Created {time}',
   'detail.updatedAt': 'Updated {time}',
   'detail.commentCount': '{n} comments',
@@ -1125,9 +1125,9 @@ const EN = {
   'worktree.actionCompact': 'worktree',
   'worktree.busy': 'Creating…',
   'worktree.busyHint': 'Creating a worktree; please wait',
-  'worktree.hint': 'Create an Orca worktree for this ticket',
+  'worktree.hint': 'Create an Alma worktree for this ticket',
   'worktree.aria': '{action}: {hint}',
-  'worktree.notice.created': 'Worktree created; Orca switched to the new workspace.',
+  'worktree.notice.created': 'Worktree created; Alma switched to the new workspace.',
   'worktree.notice.existing': 'This ticket already has a worktree; nothing was created.',
   'worktree.branch': 'Branch',
   'worktree.path': 'Path',
@@ -1149,11 +1149,11 @@ const EN = {
   'error.tea-unauthenticated': 'tea is not signed in to this instance or its token expired. Run tea login add and try again.',
   'error.markdown-read-failed': 'Failed to read tickets under .scratch. Check file read permissions.',
   'error.ticket-not-found': 'This ticket was not found; it may have been deleted.',
-  'error.orca-missing': 'Orca command line not found. Confirm the installation or set ORCA_CLI_COMMAND in the environment check.',
+  'error.alma-missing': 'Alma command line not found. Confirm the installation or set ALMA_CLI_COMMAND in the environment check.',
   'error.viewEnvCheck': 'View environment check',
   'error.noWorkspaceTickets': 'This session has no workspace folder, so tickets cannot be read.',
   'error.staleData': 'Data may be out of date',
-  'error.bridgeUnavailable': 'Orca plugin bridge unavailable',
+  'error.bridgeUnavailable': 'Alma plugin bridge unavailable',
   'error.badResponse': 'The worker returned a malformed response.',
   'error.requestFailedUnknown': 'Worker request failed: unknown error',
   'error.requestFailed': 'Worker request failed: {message}{suffix}',

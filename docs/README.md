@@ -15,8 +15,8 @@ English | [简体中文](README.zh-CN.md)
 - **Panel UI** is localized at runtime through the `language` plugin setting (`auto` / `zh-CN` / `en`).
   Message catalogs live in `src/protocol/i18n.ts`; `src/panel/i18n-guard.test.ts` rejects Chinese
   literals in panel components.
-- **Plugin manifest strings** (`orca-plugin.json` description and command titles) are English:
-  Orca's manifest schema has no per-locale fields. Everything rendered inside the panel is localized.
+- **Plugin manifest strings** (`manifest.json` description and command titles) are English:
+  Alma's manifest schema has no per-locale fields. Everything rendered inside the panel is localized.
 
 ## Guides
 

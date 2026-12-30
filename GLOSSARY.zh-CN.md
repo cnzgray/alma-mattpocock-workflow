@@ -172,32 +172,15 @@ GitLab 取 `web_url`，Gitea 取 `html_url`。面板不按主机名与项目路�
 子路径下，拼出来的地址会点不开。链接随列表快照与本地快照库进出，旧缓存没有这个字段时按
 「没有链接」处理，刷新后补齐。本地 Markdown 没有远端链接。
 
-列表里点编号复制工单链接；详情头部的编号默认在 Orca 浏览器标签页打开（worker 在当前工作区执行
-`orca tab create`），按 Orca 的修饰键点击（macOS Shift+Cmd，其他平台 Shift+Ctrl）或鼠标中键在
+列表里点编号复制工单链接；详情头部的编号默认在 Alma 浏览器标签页打开（worker 在当前工作区执行
+`alma iab goto`），按 Alma 的修饰键点击（macOS Shift+Cmd，其他平台 Shift+Ctrl）或鼠标中键在
 外部浏览器打开（worker 调系统默认打开命令），旁边另有「复制链接」按钮。
 快照字段是 `Ticket.url` / `TicketSnapshot.url`，均可省略。
 
 代码：`src/adapters/github/tracker.ts`（GraphQL 节点字段）、`src/adapters/gitlab/parse.ts` 与
 `src/adapters/gitea/parse.ts`（列表解析）、`src/panel/ticket-list.tsx`（编号复制入口）、
 `src/panel/external-link.tsx`（点击与修饰键路由）与 `src/worker/link-open-service.ts`
-（在 Orca 标签页或外部浏览器打开链接）。
+（在 Alma 标签页或外部浏览器打开链接）。
 引入于 #17。
 
 _避免_：把编号文本（`#15`）叫成工单链接——它是引用，不能直接打开；也避免让面板自己拼 URL。
-
-## 发布树
-
-版本标签指向的那次提交里的文件集合，也就是 Orca 安装与目录站看到的字节。
-
-- 只有 Git 树是分发载体：npm registry 与 Release 附件都不是 Orca 的插件通道。
-- 四个构建产物入库：worker 入口、面板页面、面板脚本、面板主题样式；由 `pnpm build:release`
-  生成，source map 不入库。
-- `main` 同时是默认分支：无版本安装读到的是这次提交，固定版本用 `vX.Y.Z`。
-- 仓库根不允许符号链接、子模块与未知条目。
-- 发布就绪检查（`pnpm release:check`）是唯一闸门：从 HEAD 导出发布树、跑 Orca 校验、
-  在树里重建并比对产物、核对版本标签/许可证/topic，最后打印目录条目。
-
-代码：`scripts/release-check.mjs`（运行器）、`scripts/lib/publish-readiness.mjs`（判定）。
-引入于 #11。
-
-_避免_：把 `orca plugin dev load` 的开发目录当成发布形态——它不经过 Git 树，也不会被目录站收录。

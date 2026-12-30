@@ -1,12 +1,8 @@
 node_modules/
-/dist/**
-!/dist/worker/
-!/dist/worker/main.mjs
-!/dist/panel/
-!/dist/panel/panel.html
-!/dist/panel/panel.js
-!/dist/panel/theme.css
+/dist/
+/artifacts/
 .idea/
 .DS_Store
 *.log
-.orca/
+.alma/
+.env*

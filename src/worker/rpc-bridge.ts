@@ -1,7 +1,7 @@
 /**
  * 面板 RPC 桥。
  *
- * 面板用 `orca.plugin.request(name, input)` 找 worker 里的同名处理器，
+ * 面板用 `alma.postMessage` 找 worker 里的同名处理器，
  * 所以这里按协议里的方法名逐个注册，入参与出参形状保持不变。
  */
 import { BOT_PREFIX } from '../protocol/bot.ts'
@@ -54,7 +54,7 @@ export const SNAPSHOT_REFRESHED_EVENT = 'snapshot.refreshed'
 
 /** 面板请求名：安装入池技能。这个动作不属于工单 RPC，单独一个处理器。 */
 export const SKILL_INSTALL_REQUEST = 'skills.install'
-/** 把工作区切到 Orca 前台的请求名。 */
+/** 把工作区切到 Alma 前台的请求名。 */
 export const OPEN_WORKSPACE_REQUEST = 'workspace.open'
 
 /**
@@ -68,6 +68,7 @@ export const WORKSPACE_CURRENT_REQUEST = 'workspace.current'
 /** 桥接依赖。 */
 export type TrackerServices = Pick<RpcBridgeDeps, 'snapshot' | 'ticket' | 'worktree' | 'envCheck'>
 export interface RpcBridgeDeps {
+  readonly guarded?: (beforeWrite: () => Promise<void>) => TrackerServices
   readonly bot?: { router: BotRouter; services(route: Route): TrackerServices }
   readonly snapshot: SnapshotService
   readonly ticket: TicketService
@@ -106,31 +107,32 @@ export function registerRpcHandlers(orca: OrcaWorkerApi, deps: RpcBridgeDeps): v
           return { ok: false, error: { code: ERROR_CODES.invalidParams, message: '工单目标已变化，请刷新。' } }
         }
       }
-      const prepared = await prepareParams(deps, orca, method, input)
+      const prepared = await prepareParams(deps, orca, input)
       if (!prepared.ok) return prepared.result
-      return dispatch(deps, method, prepared.params)
+      const verify = async () => {
+        deps.workspace.invalidate()
+        const current = await deps.workspace.resolve()
+        if (current.status !== 'resolved' || current.root !== prepared.root ||
+            current.contextKey !== prepared.contextKey) throw new Error('工程已切换，请刷新。')
+      }
+      const result = await dispatch(deps.guarded?.(verify) ?? deps, method, prepared.params)
+      await verify()
+      return result
     })
   }
 
   orca.panels.handle(OPEN_WORKSPACE_REQUEST, async (input) => {
     const path = isRecord(input) && typeof input['path'] === 'string' ? input['path'] : undefined
-    const target = await resolveWorkspaceTarget(orca, deps, path)
-    if (target === undefined) {
-      return {
-        ok: false,
-        error: {
-          code: ERROR_CODES.invalidParams,
-          message: path === undefined ? '认不到当前工作区。' : `Orca 里没有这个工作区：${path}`,
-        },
-      }
-    }
-    await orca.host.call('workspace.open', { workspaceId: target.id })
-    // 记住它：同一聚焦上下文里后续省略 workspaceRoot 的请求都沿用它。
-    await deps.workspace.prefer(target.path)
+    deps.workspace.invalidate()
+    const current = await deps.workspace.resolve()
+    if (current.status !== 'resolved' || (path !== undefined && path !== current.root)
+      || !isRecord(input) || input.contextKey !== current.contextKey) return changed()
+    const target = current.candidate
+    await orca.host.call('workspace.open', { workspaceId: target.id, contextKey: current.contextKey })
     return { ok: true, result: { opened: true, path: target.path } }
   })
 
-  // 外链打开：Orca 标签页或外部浏览器由 worker 各自走对应通道。
+  // 外链打开：Alma 标签页或外部浏览器由 worker 各自走对应通道。
   orca.panels.handle(LINK_OPEN_METHOD, (input) => deps.linkOpen.handle(input))
 
   orca.panels.handle(SKILL_INSTALL_REQUEST, async () => {
@@ -177,7 +179,17 @@ export function registerRpcHandlers(orca: OrcaWorkerApi, deps: RpcBridgeDeps): v
     // 面板每次启动或聚焦上下文变化都问一次：重新按当前线索认领，
     // 候选随响应返回，不依赖推送是否被去重抑制。
     deps.workspace.invalidate()
-    const resolution = await deps.workspace.resolve()
+    let resolution = await deps.workspace.resolve()
+    if (choice !== undefined) {
+      if (!isRecord(input) || input.contextKey !== resolution.contextKey ||
+          resolution.status === 'resolved' ||
+          !resolution.candidates.some(candidate => candidate.path === choice)) return changed()
+      await deps.workspace.prefer(choice, resolution.contextKey)
+      deps.workspace.invalidate()
+      resolution = await deps.workspace.resolve()
+      if (resolution.contextKey !== input.contextKey || resolution.status !== 'resolved' ||
+          resolution.root !== choice) return changed()
+    }
     if (resolution.status === 'resolved') {
       return {
         ok: true,
@@ -216,27 +228,20 @@ function dispatch(deps: TrackerServices, method: string, params: unknown): Promi
 async function prepareParams(
   deps: RpcBridgeDeps,
   orca: OrcaWorkerApi,
-  method: string,
   input: unknown,
-): Promise<{ readonly ok: true; readonly params: unknown } | { readonly ok: false; readonly result: RpcResult<unknown> }> {
-  // 面板显式给了工作区（用户在候选里选过）：记住它，后续省略 workspaceRoot 的请求
-  // 与刷新命令都沿用它。
+): Promise<{ readonly ok: true; readonly root: string; readonly contextKey: string; readonly params: unknown } | { readonly ok: false; readonly result: RpcResult<unknown> }> {
   const explicit = readWorkspaceRoot(input)
-  if (explicit !== undefined) {
-    await deps.workspace.prefer(explicit)
-    // 用户重新选过：上一次失败推过的候选不再代表当前状态，下次失败要能再提示一次。
-    resetWorkspaceCandidatesReport()
-    return { ok: true, params: input }
-  }
-
-  // 用户主动刷新：放掉上一次认领结果，允许按当前线索重新试一次。
-  if (method === RPC_METHODS.snapshotRefresh) deps.workspace.invalidate()
-
+  deps.workspace.invalidate()
   const resolution = await deps.workspace.resolve()
   if (resolution.status === 'resolved') {
+    if ((explicit !== undefined && explicit !== resolution.root) ||
+        (isRecord(input) && input.contextKey !== undefined && input.contextKey !== resolution.contextKey) ||
+        (deps.guarded && (!explicit || !isRecord(input) || input.contextKey !== resolution.contextKey))) {
+      return { ok: false, result: changed() }
+    }
     resetWorkspaceCandidatesReport()
     const base = isRecord(input) ? input : {}
-    return { ok: true, params: { ...base, workspaceRoot: resolution.root } }
+    return { ok: true, root: resolution.root, contextKey: resolution.contextKey, params: { ...base, workspaceRoot: resolution.root } }
   }
 
   reportWorkspaceFailure(orca, resolution, deps.log)
@@ -293,7 +298,7 @@ export function workspaceFailureMessage(resolution: WorkspaceFailure): string {
   if (resolution.candidates.length > 0) {
     return '无法确定当前工作区。请在面板顶部点「使用」选择一个工作区后重试。'
   }
-  return '没有可用的工作区。请先在 Orca 里打开一个仓库后重试。'
+  return '没有可用的工作区。请先在 Alma 里打开一个仓库后重试。'
 }
 
 /**
@@ -348,32 +353,6 @@ function postWorkspaceCandidates(
   orca.panels.post(WORKSPACE_CANDIDATES_EVENT, payload)
 }
 
-/**
- * 找出要打开的工作区。
- *
- * 给了路径就按路径找；没给就用聚焦工作区。
- * @param orca - worker API。
- * @param deps - 服务依赖。
- * @param path - 工作区绝对路径。
- * @returns 工作区条目；找不到时是 undefined。
- */
-async function resolveWorkspaceTarget(
-  orca: OrcaWorkerApi,
-  deps: RpcBridgeDeps,
-  path: string | undefined,
-): Promise<{ readonly id: string; readonly path: string } | undefined> {
-  if (path !== undefined) {
-    const list = await orca.host.call('workspace.list').catch(() => null)
-    if (!isRecord(list) || !Array.isArray(list['workspaces'])) return undefined
-    for (const entry of list['workspaces']) {
-      if (!isRecord(entry) || entry['path'] !== path) continue
-      const id = entry['id']
-      if (typeof id === 'string') return { id, path }
-    }
-    return undefined
-  }
-
-  const resolution = await deps.workspace.resolve()
-  if (resolution.status !== 'resolved') return undefined
-  return { id: resolution.candidate.id, path: resolution.root }
+function changed() {
+  return { ok: false as const, error: { code: ERROR_CODES.invalidParams, message: '工程已切换，请刷新。' } }
 }
