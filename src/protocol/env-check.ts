@@ -18,7 +18,7 @@ export const ENV_CHECK_IDS = {
   auth: 'auth',
   /** 当前仓库可通过后端接口访问。 */
   repository: 'repository',
-  /** Alma 自己的命令行可用；面板的一键建 worktree 依赖它。 */
+  /** Alma 自己的命令行可用；显式新建 Herdr 会话依赖它。 */
   alma: 'alma',
   /** 工作区已用 `setup-matt-pocock-skills` 初始化。 */
   workspace: 'workspace',

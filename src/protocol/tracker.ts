@@ -34,8 +34,10 @@ export const RPC_METHODS = {
   ticketOptions: 'ticket.options',
   /** 永久删除一张工单；必须带 `confirm: 'delete'`，宿主再按权限拒绝或执行。 */
   ticketDelete: 'ticket.delete',
-  /** 为一张能开工的远端工单创建 Alma 托管的 worktree；同分支已存在时返回既有工作区。 */
+  /** 创建或定位当前仓库中与工单关联的 Git 工作树。 */
   ticketWorktree: 'ticket.worktree',
+  /** 仅显式请求时，为已核验的工作树新建空白 Herdr Codex 会话。 */
+  ticketHerdr: 'ticket.herdr',
 } as const
 
 /**
@@ -510,6 +512,9 @@ export interface TicketDeleteResult {
 /** 创建 worktree 的参数：与其它工单方法共用工作区与工单定位。 */
 export type TicketWorktreeParams = TicketDetailParams
 
+/** worktreeId 只用于核对先前结果，禁止作为目标目录。 */
+export type TicketHerdrParams = TicketWorktreeParams & { readonly worktreeId: string }
+
 /**
  * 一次 worktree 创建的结果。分支名已去掉 `refs/heads/` 前缀；
  * `created` 为 false 表示同分支的工作区已经存在，本次没有新建。
@@ -567,6 +572,7 @@ export interface RpcParamsMap {
   'ticket.options': SnapshotParams
   'ticket.delete': TicketDeleteParams
   'ticket.worktree': TicketWorktreeParams
+  'ticket.herdr': TicketHerdrParams
 }
 
 /** 已支持的方法名。 */

@@ -93,7 +93,8 @@ export function registerRpcHandlers(orca: OrcaWorkerApi, deps: RpcBridgeDeps): v
         const root = readWorkspaceRoot(input)
         const { router, services } = deps.bot
         const force = method === RPC_METHODS.snapshotRefresh || method === RPC_METHODS.ticketUpdate ||
-          method === RPC_METHODS.ticketDelete || method === RPC_METHODS.ticketWorktree
+          method === RPC_METHODS.ticketDelete || method === RPC_METHODS.ticketWorktree ||
+          method === RPC_METHODS.ticketHerdr
         try {
           const route = await router.current(force)
           if (route || root?.startsWith(BOT_PREFIX)) {
@@ -220,7 +221,9 @@ export function registerRpcHandlers(orca: OrcaWorkerApi, deps: RpcBridgeDeps): v
 function dispatch(deps: TrackerServices, method: string, params: unknown): Promise<RpcResult<unknown>> {
   if (method === RPC_METHODS.envCheck) return deps.envCheck.handle(method, params)
   if (method === RPC_METHODS.snapshotCache) return deps.snapshot.cache(params)
-  if (method === RPC_METHODS.ticketWorktree) return deps.worktree.handle(method, params)
+  if (method === RPC_METHODS.ticketWorktree || method === RPC_METHODS.ticketHerdr) {
+    return deps.worktree.handle(method, params)
+  }
   if (
     method === RPC_METHODS.ticketGet ||
     method === RPC_METHODS.ticketUpdate ||
