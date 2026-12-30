@@ -7,7 +7,7 @@
   "license": "MIT",
   "engines": { "alma": ">=0.4.3202" },
   "type": "ui",
-  "main": "main.js",
+  "main": "mattworkflow-[hash].js",
   "permissions": ["chat:read", "ui:webview", "settings:read", "network:fetch", "filesystem:read", "filesystem:write", "filesystem:delete", "process:spawn", "clipboard:write", "system:openExternal"],
   "activationEvents": ["onStartup"],
   "contributes": {

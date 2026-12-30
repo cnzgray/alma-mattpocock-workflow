@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { readdir, readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -21,6 +23,10 @@ const require = createRequire(import.meta.url)
 const manifest = require('../dist/manifest.json')
 assert.equal(manifest.id, require('../package.json').name)
 assert.equal(manifest.version, require('../package.json').version)
+const entries = (await readdir('dist')).filter(file => file.endsWith('.js'))
+assert.deepEqual(entries, [manifest.main])
+const digest = createHash('sha256').update(await readFile('dist/' + manifest.main)).digest('hex')
+assert.equal(manifest.main, 'mattworkflow-' + digest.slice(0, 16) + '.js')
 const { activate } = require('../dist/' + manifest.main)
 const data = new Map()
 const commands = []

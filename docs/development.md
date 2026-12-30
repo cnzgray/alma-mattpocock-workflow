@@ -11,6 +11,6 @@ pnpm test
 pnpm run pack:plugin
 ```
 
-The build inlines React and CSS in the panel HTML and bundles it with the worker into dist/main.js (CommonJS). The smoke check uses a temporary HOME and a mock host to test messages, preference access and disposal. The archive goes to artifacts. CI only checks the build and tests.
+The build inlines React and CSS in the panel HTML and bundles it with the worker into `dist/mattworkflow-<hash>.js` (CommonJS). The build writes the content fingerprint into dist/manifest.json so Alma loads changed code under a fresh path. The smoke check uses a temporary HOME and a mock host to test messages, preference access and disposal. The archive goes to artifacts. CI only checks the build and tests.
 
 For desktop verification run `pnpm run install:plugin`. The installer uses the loopback address on port 23001 or ALMA_PORT and refuses to replace existing plugins. Use disposable projects for list, detail, preference, diagnostic, worktree reuse and stale-request tests. Keep real projects read-only. Test skill installation in isolation because it writes user skill directories.
