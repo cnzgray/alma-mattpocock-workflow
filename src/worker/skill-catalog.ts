@@ -1,7 +1,7 @@
 /**
- * 技能清单：按 Orca 的技能目录扫描磁盘。
+ * 技能清单：按 Alma 的技能目录扫描磁盘。
  *
- * Orca 没有「技能服务」这样的宿主接口，agent 从这些目录里发现技能：
+ * Alma 没有「技能服务」这样的宿主接口，agent 从这些目录里发现技能：
  * 用户级的 `~/.claude/skills`、`~/.codex/skills`、`~/.agents/skills`，
  * 以及仓库级的 `<repo>/.agents/skills`。目录里有 `SKILL.md` 的子目录就是一个技能。
  */

@@ -1,19 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
 import type { BackendKind } from '../protocol/backend.ts'
-import {
-  isOrcaReferenceUrl,
-  planWorktree,
-  worktreeCreateArgs,
-} from './worktree.ts'
+import { isTicketReference, parseWorktreeListOutput, worktreeBranchName } from './worktree.ts'
 
-describe('Orca 能否路由工单链接', () => {
+describe('远端工单链接', () => {
   it.each<readonly [string, BackendKind, string, boolean]>([
     ['GitHub.com issue', 'github', 'https://github.com/acme/repo/issues/6', true],
     ['GitHub.com pull', 'github', 'https://github.com/acme/repo/pull/6', true],
-    ['自建 GitHub issue', 'github', 'https://github.example.com/acme/repo/issues/6', false],
+    ['自建 GitHub issue', 'github', 'https://github.example.com/acme/repo/issues/6', true],
     ['自建 GitHub pull', 'github', 'https://github.example.com/acme/repo/pull/6', true],
-    ['自建 Gitea issue', 'gitea', 'https://git.example.com/acme/repo/issues/6', false],
+    ['自建 Gitea issue', 'gitea', 'https://git.example.com/acme/repo/issues/6', true],
     ['自建 Gitea pull', 'gitea', 'https://git.example.com/acme/repo/pulls/6', true],
     ['Codeberg issue', 'gitea', 'https://codeberg.org/acme/repo/issues/6', true],
     ['Codeberg pull 路由与站点不一致', 'github', 'https://codeberg.org/acme/repo/pull/6', false],
@@ -32,63 +28,20 @@ describe('Orca 能否路由工单链接', () => {
     ['非 HTTP(S)', 'github', 'ftp://github.com/acme/repo/issues/6', false],
     ['不是链接', 'github', 'not a url', false],
   ])('%s', (_label, kind, reference, expected) => {
-    expect(isOrcaReferenceUrl(reference, kind)).toBe(expected)
+    expect(isTicketReference(reference, kind, 6)).toBe(expected)
   })
 })
 
-describe('worktree 计划', () => {
-  it('Orca 能路由时把链接交给 --reference，注释保持原样', () => {
-    const plan = planWorktree({
-      kind: 'github',
-      number: 6,
-      title: 'Ticket one',
-      category: 'bug',
-      reference: 'https://github.com/acme/repo/issues/6',
-    })
+it('根据标签、编号和标题生成有长度限制的分支', () => {
+  expect(worktreeBranchName(6, 'Fix crash on login', 'bug')).toBe('bugfix/6-fix-crash-on-login')
+  expect(worktreeBranchName(6, '中文标题', null)).toBe('feat/6')
+  expect(worktreeBranchName(6, '--Alma  worktree--', null)).toBe('feat/6-alma-worktree')
+  expect(worktreeBranchName(6, 'a'.repeat(50), null)).toBe('feat/6-' + 'a'.repeat(40))
+})
 
-    expect(plan).toMatchObject({
-      branch: 'bugfix/6-ticket-one',
-      reference: 'https://github.com/acme/repo/issues/6',
-      comment: '#6 Ticket one',
-    })
-  })
-
-  it('Orca 认不出链接时省略 --reference，把链接补进注释', () => {
-    const plan = planWorktree({
-      kind: 'gitea',
-      number: 23,
-      title: '设备作用域',
-      category: 'bug',
-      reference: 'https://git.xpow.site/xpow/device-scope/issues/23',
-    })
-
-    expect(plan).toMatchObject({
-      branch: 'bugfix/23',
-      reference: null,
-      comment: '#23 设备作用域\nhttps://git.xpow.site/xpow/device-scope/issues/23',
-    })
-  })
-
-  it('没有可挂载链接时参数里不出现 --reference', () => {
-    const plan = planWorktree({
-      kind: 'gitea',
-      number: 23,
-      title: '设备作用域',
-      category: 'bug',
-      reference: 'https://git.xpow.site/xpow/device-scope/issues/23',
-    })
-
-    expect(worktreeCreateArgs(plan)).toEqual([
-      'worktree',
-      'create',
-      '--name',
-      'bugfix/23',
-      '--branch',
-      'bugfix/23',
-      '--comment',
-      '#23 设备作用域\nhttps://git.xpow.site/xpow/device-scope/issues/23',
-      '--activate',
-      '--json',
-    ])
-  })
+it('解析带空格和换行的目录，拒绝不完整的列表', () => {
+  expect(parseWorktreeListOutput('worktree /tmp/a b\nc\0branch refs/heads/main\0\0')).toEqual([
+    { path: '/tmp/a b\nc', branch: 'main' },
+  ])
+  expect(parseWorktreeListOutput('worktree /tmp/missing')).toBeUndefined()
 })

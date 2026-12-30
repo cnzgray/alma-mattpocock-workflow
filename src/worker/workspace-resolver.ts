@@ -1,18 +1,4 @@
-/**
- * 工作区根目录的解析。
- *
- * Orca 的面板拿不到工作区路径，
- * 只能由 worker 自己解析：读当前工作区的上下文，再在全部工作区里认领一个。
- *
- * 认领规则：宿主在上下文里给了工作区 id（worker 侧的 `workspace.readContext` 会带）
- * 就按 id 精确认领；否则先看用户在同一聚焦上下文里显式选过的工作区，再按上下文里的
- * 显示名与工作区名精确匹配，再按分支匹配，唯一命中才采用；命中不了就把候选列表交给
- * 面板让用户选。
- *
- * 显示名与分支都不是可靠的唯一线索：空白显示名不参与匹配；未命名工作区的显示名
- * 会退化成它的分支名，`main` 会被大量工作区共用。这两种情况都不能当作唯一名称，
- * 要继续看终端标题里的工作目录。
- */
+/** Alma 直接提供一次完整的工程快照。旧宿主的离散上下文只用于兼容桥接调用。 */
 import { homedir } from 'node:os'
 
 import { isRecord } from '../core/json.ts'
@@ -36,6 +22,7 @@ export type WorkspaceResolution =
       readonly status: 'resolved'
       readonly root: string
       readonly candidate: WorkspaceCandidate
+      readonly choices?: readonly WorkspaceCandidate[]
       readonly contextKey: string
     }
   | {
@@ -52,7 +39,7 @@ export type WorkspaceResolution =
 /**
  * 记住用户显式选择所需的私有存储。
  *
- * Orca 的 `storage:own` 在 worker 与面板间共享，worker 重启后也可能换新；
+ * 插件的 `storage:own` 在 worker 与面板间共享，worker 重启后也可能换新；
  * 只依赖它把选择带到下一次运行，读不到或写失败时退回进程内记忆。
  */
 export interface WorkspacePreferenceStore {
@@ -70,7 +57,7 @@ export interface WorkspaceResolver {
    * 记住用户显式选择的工作区，绑定到当前聚焦上下文。
    * 同一上下文里省略 `workspaceRoot` 的请求（包括刷新命令）沿用它。
    */
-  prefer(path: string): Promise<void>
+  prefer(path: string, contextKey?: string): Promise<void>
 }
 
 /** 存显式选择的键。 */
@@ -134,11 +121,11 @@ export function createWorkspaceResolver(
       const context = await readContext(host)
       if (context === undefined) {
         cached = undefined
-        return { status: 'unresolved', candidates: [], contextKey: '' }
+        return { status: 'unresolved', candidates: [], contextKey: 'unavailable' }
       }
 
       const key = contextKeyOf(context)
-      if (cached?.key === key) return cached.resolution
+      if (!context.snapshot && cached?.key === key) return cached.resolution
 
       const resolution = await matchWorkspace(host, context, preferred)
       // 失败也缓存：同一聚焦上下文里重试不会多出证据，等 workspace.changed、
@@ -151,12 +138,23 @@ export function createWorkspaceResolver(
       cached = undefined
     },
 
-    async prefer(path) {
+    async prefer(path, expectedKey) {
       const context = await readContext(host)
       if (context === undefined) {
         // 没有聚焦的工作区就无处绑定；下一次请求会重新问宿主。
         cached = undefined
         return
+      }
+      if (expectedKey !== undefined && expectedKey !== contextKeyOf(context)) {
+        throw new Error('工程已切换，请重新选择')
+      }
+      if (context.snapshot) {
+        const chosen = context.snapshot.find(item => item.path === path)
+        if (!chosen || (context.workspaceId && chosen.id !== context.workspaceId)) {
+          throw new Error('目标不在当前工程中')
+        }
+        if (context.workspaceId) return
+        await host.call('workspace.validate', { workspaceId: chosen.id, contextKey: contextKeyOf(context) })
       }
       const preference: WorkspacePreference = { contextKey: contextKeyOf(context), path }
       // 面板每个请求都会带上已选路径；同一上下文里没换选择时不必重复写存储。
@@ -176,6 +174,8 @@ export function createWorkspaceResolver(
 
 /** 当前工作区的显示名与分支。 */
 interface WorkspaceContext {
+  readonly snapshot?: readonly WorkspaceCandidate[]
+  readonly key?: string
   /**
    * 宿主给的工作区 id，与 `workspace.list` 的 id 同源；旧宿主或拿不到时缺席。
    * 有它就能区分同名同分支的工作区（两个仓库的 `main`）。
@@ -194,6 +194,7 @@ interface WorkspaceContext {
  * 都会沿用前一个工作区，面板也看不出上下文变了。
  */
 function contextKeyOf(context: WorkspaceContext): string {
+  if (context.key) return context.key
   if (context.workspaceId !== undefined) return `id\u0000${context.workspaceId}`
   return `${context.displayName}\u0000${context.branch}`
 }
@@ -216,6 +217,9 @@ async function readContext(host: OrcaWorkerApi['host']): Promise<WorkspaceContex
       : []
     const workspaceId = raw['workspaceId']
     return {
+      ...(typeof raw.contextKey === 'string' && raw.contextKey && Array.isArray(raw.workspaces)
+        ? { key: raw.contextKey, snapshot: raw.workspaces.map(readCandidate).filter(item => item !== undefined) }
+        : {}),
       ...(typeof workspaceId === 'string' && workspaceId.length > 0 ? { workspaceId } : {}),
       displayName,
       branch,
@@ -354,7 +358,7 @@ async function matchWorkspace(
   preferred: WorkspacePreference | undefined,
 ): Promise<WorkspaceResolution> {
   const key = contextKeyOf(context)
-  const workspaces = await listWorkspaces(host)
+  const workspaces = context.snapshot ?? await listWorkspaces(host)
   if (workspaces.length === 0) return { status: 'unresolved', candidates: [], contextKey: key }
 
   // 宿主直接告诉了是哪个工作区：这是唯一可靠的线索，压过显式选择与一切猜测。
@@ -366,9 +370,19 @@ async function matchWorkspace(
   // 用户在同一个聚焦上下文里显式选过：直接沿用，不再猜。
   if (preferred !== undefined && preferred.contextKey === key) {
     const chosen = workspaces.find((workspace) => workspace.path === preferred.path)
-    if (chosen !== undefined) return resolved(chosen, key)
+    if (chosen !== undefined) {
+      if (context.snapshot) {
+        try {
+          await host.call('workspace.validate', { workspaceId: chosen.id, contextKey: key })
+        } catch {
+          return { status: 'unresolved', candidates: workspaces, contextKey: key }
+        }
+      }
+      return resolved(chosen, key, context.snapshot)
+    }
   }
 
+  if (context.snapshot) return { status: 'ambiguous', candidates: workspaces, contextKey: key }
   const displayName = context.displayName.trim()
   const branch = context.branch.trim()
   // 空白显示名与「显示名就是分支名」都不是唯一线索：分支名会被大量工作区共用，
@@ -403,8 +417,8 @@ async function matchWorkspace(
 }
 
 /** 认领成功的解析结果。 */
-function resolved(candidate: WorkspaceCandidate, contextKey: string): WorkspaceResolution {
-  return { status: 'resolved', root: candidate.path, candidate, contextKey }
+function resolved(candidate: WorkspaceCandidate, contextKey: string, choices?: readonly WorkspaceCandidate[]): WorkspaceResolution {
+  return { status: 'resolved', root: candidate.path, candidate, contextKey, ...(choices ? { choices } : {}) }
 }
 
 /** 读全部工作区；宿主不支持或读取失败时是空列表。 */

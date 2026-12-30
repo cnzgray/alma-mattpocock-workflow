@@ -1,28 +1,16 @@
-/**
- * 工单 worktree 服务：读工单详情拿真实链接，按仓库约定推导分支，
- * 再通过 Orca 命令行创建 Orca 托管的 worktree。
- *
- * 与工单服务并列，沿用 `handle(method, params)` 接缝。幂等判断放在建之前：
- * 先列当前仓库的 worktree，同分支已存在就返回它并标记「已存在」，
- * 不再调用创建命令。
- */
+/** Git 创建并去重，工单关联保存在 worktree 的 Git 私有目录中。 */
+import { lstat, readFile, realpath, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { categorize } from '../core/classify.ts'
 import { isRecord } from '../core/json.ts'
 import type { CommandRunner, TicketReference } from '../core/ticket.ts'
 import { CommandError, TrackerError, commandFailureDetail } from '../core/tracker-error.ts'
 import {
   WORKTREE_CREATE_TIMEOUT_MS,
-  type CurrentWorktree,
-  type WorktreeRecord,
-  findWorktreeByBranch,
-  normalizeBranch,
-  parseWorktreeCreateOutput,
-  parseWorktreeCurrentOutput,
+  isTicketReference,
   parseWorktreeListOutput,
-  planWorktree,
-  worktreeCreateArgs,
-  worktreeCurrentArgs,
-  worktreeListArgs,
+  worktreeBranchName,
+  worktreeDisplayName,
 } from '../core/worktree.ts'
 import { BACKEND_LABELS, type BackendKind } from '../protocol/backend.ts'
 import { TRACKER_LABELS } from '../protocol/labels.ts'
@@ -36,8 +24,7 @@ import {
 } from '../protocol/tracker.ts'
 import type { BackendResolver } from './backend-resolver.ts'
 import type { LogSink } from './log.ts'
-import type { OrcaCli } from './orca-cli.ts'
-import { resolveOrcaCli } from './orca-cli.ts'
+import { resolveAlmaCli } from './alma-cli.ts'
 import { readTicketParams, type TicketParams } from './rpc-params.ts'
 
 /** worktree 服务依赖。 */
@@ -46,11 +33,11 @@ export interface TicketWorktreeServiceDeps {
   readonly repoId?: string | null
   /** 按工作区解析后端；解析结果由宿主自己缓存。 */
   readonly resolve: BackendResolver
-  /** 命令执行器；Orca 命令行与 git 命令共用。 */
+  /** 命令执行器；Alma 命令行与 git 命令共用。 */
   readonly run: CommandRunner
   readonly now: () => number
   readonly log: LogSink
-  /** Orca 命令行候选；测试注入固定候选，正式代码按环境推导。 */
+  /** Alma 命令行候选；测试注入固定候选，正式代码按环境推导。 */
   readonly candidates?: (() => readonly string[]) | undefined
 }
 
@@ -113,58 +100,23 @@ async function createWorktree(
       return failure(ERROR_CODES.capabilityUnsupported, '工单没有编号，无法推导分支名。')
     }
 
-    const cli = await resolveOrcaCli(deps.run, {
-      ...(deps.candidates === undefined ? {} : { candidates: deps.candidates() }),
-      cwd: target.workspaceRoot,
-    })
-    if (cli === undefined) {
-      const code = ERROR_CODES.orcaMissing
-      logResult(deps, 'warn', kind, 'worktree', startedAt, code)
-      return failure(
-        code,
-        '未找到 Orca 命令行，请先安装 Orca 或在环境检查里设置 ORCA_CLI_COMMAND。',
-      )
+    if (detail.number !== target.number || !isTicketReference(detail.url, kind, detail.number)) {
+      return failure(ERROR_CODES.invalidParams, '工单编号或链接不匹配。')
     }
-
-    const plan = planWorktree({
-      kind,
-      number: detail.number,
-      title: detail.title,
-      category: categorize(detail.labels, TRACKER_LABELS),
-      reference: detail.url,
-    })
-
-    const current = deps.repoId ? { repoId: deps.repoId }
-      : await readCurrentWorktree(deps, cli, target.workspaceRoot)
-    if (current === undefined) {
-      const code = ERROR_CODES.worktreeCreateFailed
-      logResult(deps, 'warn', kind, 'worktree', startedAt, code)
-      return failure(code, '无法识别当前工作区所属的仓库，Orca 没有返回仓库 id。')
-    }
-
-    const existing = await listExisting(deps, cli, target.workspaceRoot, current.repoId, plan.branch)
-    if (existing !== undefined) {
-      logResult(deps, 'info', kind, 'worktree', startedAt)
-      return { ok: true, result: worktreeResultOf(existing, detail.url, plan.name, false) }
-    }
-
-    const args = deps.repoId
-      ? [...worktreeCreateArgs(plan), '--environment', 'local', '--repo', 'id:' + deps.repoId]
-      : worktreeCreateArgs(plan)
+    const cli = await resolveAlmaCli(deps.run, { candidates: deps.candidates?.() })
+    if (!cli) return failure(ERROR_CODES.almaMissing, '未找到 Alma CLI，请检查 ALMA_CLI_COMMAND。')
+    const branch = worktreeBranchName(detail.number, detail.title, categorize(detail.labels, TRACKER_LABELS))
+    const result = await checkout(deps, target.workspaceRoot, branch, detail.url, detail.title)
     await deps.beforeWrite?.()
-    const output = await deps.run(cli.command, args, {
-      cwd: target.workspaceRoot,
-      timeoutMs: WORKTREE_CREATE_TIMEOUT_MS,
-    })
-    const created = parseWorktreeCreateOutput(output.stdout)
-    if (created === undefined) {
-      const code = ERROR_CODES.worktreeCreateFailed
-      logResult(deps, 'warn', kind, 'worktree', startedAt, code)
-      return failure(code, 'Orca 返回的 worktree 创建结果格式不正确。')
+    try {
+      // 无 task 的 new 只打开等待输入的会话。工单正文、标题和链接均不送入对话。
+      await deps.run(cli.command, ['herdr', 'new', '--cwd', result.path, '--new-workspace', '--agent', 'codex'],
+        { timeoutMs: 20_000 })
+    } catch {
+      throw new WorktreeError('worktree 已就绪，Herdr 打开失败，请手动打开：' + result.path)
     }
-
     logResult(deps, 'info', kind, 'worktree', startedAt)
-    return { ok: true, result: worktreeResultOf(created, detail.url, plan.name, true) }
+    return { ok: true, result }
   } catch (error) {
     const mapped = mapError(error)
     logResult(deps, 'warn', kind, 'worktree', startedAt, mapped.code)
@@ -172,116 +124,57 @@ async function createWorktree(
   }
 }
 
-/**
- * 按当前目录读出工作区与它所属的仓库 id。
- *
- * `worktree list --repo path:<工作区>` 只认仓库根目录，不认 worktree 路径；
- * 所以先问 Orca「当前目录是哪个工作区」，再用它给出的仓库 id 列同一仓库的 worktree。
- * @param deps - 服务依赖。
- * @param cli - 已确认的 Orca 命令行。
- * @param workspaceRoot - 工作区根目录。
- * @returns 当前工作区；无法识别时是 undefined。
- */
-async function readCurrentWorktree(
-  deps: TicketWorktreeServiceDeps,
-  cli: OrcaCli,
-  workspaceRoot: string,
-): Promise<CurrentWorktree | undefined> {
-  const output = await deps.run(cli.command, worktreeCurrentArgs(), {
-    cwd: workspaceRoot,
-    timeoutMs: WORKTREE_CREATE_TIMEOUT_MS,
-  })
-  return parseWorktreeCurrentOutput(output.stdout)
-}
+class WorktreeError extends Error {}
 
-/**
- * 列同一仓库的 worktree 并找同分支记录。
- * @param deps - 服务依赖。
- * @param cli - 已确认的 Orca 命令行。
- * @param workspaceRoot - 工作区根目录。
- * @param repoId - 当前工作区所属的仓库 id。
- * @param branch - 目标分支名。
- * @returns 既有记录；没有时是 undefined。
- */
-async function listExisting(
-  deps: TicketWorktreeServiceDeps,
-  cli: OrcaCli,
-  workspaceRoot: string,
-  repoId: string,
-  branch: string,
-): Promise<WorktreeRecord | undefined> {
-  const args = worktreeListArgs(repoId)
-  const output = await deps.run(cli.command, deps.repoId ? [...args, '--environment', 'local'] : args, {
-    cwd: workspaceRoot,
-    timeoutMs: WORKTREE_CREATE_TIMEOUT_MS,
-  })
-  const records = parseWorktreeListOutput(output.stdout)
-  if (records === undefined) {
-    throw new OrcaOutputError('无法解析 Orca 的 worktree 列表输出。')
+async function checkout(deps: TicketWorktreeServiceDeps, root: string, branch: string,
+  reference: string, title: string): Promise<TicketWorktreeResult> {
+  const git = async (cwd: string, ...args: string[]) =>
+    (await deps.run('git', args, { cwd, timeoutMs: WORKTREE_CREATE_TIMEOUT_MS })).stdout
+  const common = async (cwd: string) =>
+    realpath((await git(cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir')).trimEnd())
+  const repository = await common(root)
+  const list = parseWorktreeListOutput(await git(root, 'worktree', 'list', '--porcelain', '-z'))
+  const main = list?.[0]
+  if (!main || !list.some(item => item.path === root)) {
+    throw new WorktreeError('请在本地 Git 工作区根目录创建 worktree。')
   }
-  return findWorktreeByBranch(records, branch)
-}
-
-/**
- * 把 Orca 记录整理成协议结果。显示名缺失时退回本次计划的工作区名，分支去掉 `refs/heads/`。
- * @param record - Orca 返回的 worktree。
- * @param reference - 后端详情里的工单链接。
- * @param fallbackName - 显示名缺失时退回的工作区名（与分支名同值）。
- * @param created - 本次是否新建。
- * @returns 协议结果。
- */
-function worktreeResultOf(
-  record: WorktreeRecord,
-  reference: string,
-  fallbackName: string,
-  created: boolean,
-): TicketWorktreeResult {
-  return {
-    id: record.id,
-    path: record.path,
-    branch: normalizeBranch(record.branch),
-    name: record.displayName.length > 0 ? record.displayName : fallbackName,
-    reference,
-    created,
+  const matches = list.filter(item => item.branch === branch)
+  if (matches.length > 1) throw new WorktreeError('同一分支对应多个目录，请先检查 Git 工作区。')
+  const existing = matches[0]
+  const path = existing?.path ?? main.path + '-' + branch.replaceAll('/', '-')
+  if (!existing) {
+    const refs = (await git(root, 'for-each-ref', '--format=%(refname)',
+      'refs/heads/' + branch, 'refs/remotes/origin/HEAD', 'refs/heads/main', 'refs/heads/master')).split('\n')
+    const base = ['refs/remotes/origin/HEAD', 'refs/heads/main', 'refs/heads/master']
+      .find(ref => refs.includes(ref)) ?? 'HEAD'
+    const args = refs.includes('refs/heads/' + branch)
+      ? [path, branch] : ['--no-track', '-b', branch, path, base]
+    await deps.beforeWrite?.()
+    await git(root, '-c', 'core.hooksPath=/dev/null', 'worktree', 'add', ...args)
   }
-}
-
-/** Orca 拒绝链接时的原始诊断；命中后换成可操作的中文说明。 */
-const UNSUPPORTED_REFERENCE = /Unsupported reference URL/i
-
-/**
- * 命令行的可操作诊断。带 `--json` 的 Orca 把错误信封写在标准输出上；
- * 优先从那里读出错误码与消息，其次才是标准错误的一行。
- * @param error - 命令执行失败。
- * @returns 截断后的诊断。
- */
-function commandDiagnostic(error: CommandError): string {
-  const parsed = parseErrorEnvelope(error.stdout)
-  if (parsed !== undefined) return parsed
-  return commandFailureDetail(error)
-}
-
-function parseErrorEnvelope(stdout: string): string | undefined {
+  if (await realpath(path) !== path || await common(path) !== repository ||
+      (await git(path, 'symbolic-ref', 'HEAD')).trimEnd() !== 'refs/heads/' + branch) {
+    throw new WorktreeError('工作区或分支已变更，请刷新。')
+  }
+  const gitDir = await realpath((await git(path, 'rev-parse', '--absolute-git-dir')).trimEnd())
+  if (gitDir !== repository && dirname(gitDir) !== join(repository, 'worktrees')) {
+    throw new WorktreeError('Git 工作区元数据位置无效。')
+  }
+  const file = join(gitDir, 'mattworkflow-ticket.json')
+  const metadata = { branch, reference, title: worktreeDisplayName(title) }
+  await deps.beforeWrite?.()
   try {
-    const value: unknown = JSON.parse(stdout)
-    if (!isRecord(value) || !isRecord(value['error'])) return undefined
-    const error = value['error']
-    const code = typeof error['code'] === 'string' ? error['code'] : null
-    const message = typeof error['message'] === 'string' ? error['message'] : null
-    if (message === null) return undefined
-    const text = code === null ? message : `${code}: ${message}`
-    return text.length > 200 ? `${text.slice(0, 200)}…` : text
-  } catch {
-    return undefined
+    await writeFile(file, JSON.stringify(metadata) + '\n', { flag: 'wx' })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw new WorktreeError('保存工单关联失败：' + path)
+    const stat = await lstat(file)
+    if (!stat.isFile() || stat.size > 1024 * 1024) throw new WorktreeError('工单关联文件无效。')
+    const saved: unknown = JSON.parse(await readFile(file, 'utf8'))
+    if (!isRecord(saved) || saved.reference !== reference || saved.branch !== branch) {
+      throw new WorktreeError('工作区已有其他工单关联，请手动检查：' + path)
+    }
   }
-}
-
-/** 输出形状不符合预期；由外层映射成创建失败。 */
-class OrcaOutputError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'OrcaOutputError'
-  }
+  return { id: gitDir, path, branch, reference, name: branch, created: !existing }
 }
 
 function referenceOf(target: TicketParams): TicketReference {
@@ -306,27 +199,11 @@ function mapError(error: unknown): { readonly code: ErrorCode; readonly message:
     return { code: error.code, message: error.message }
   }
   if (error instanceof CommandError) {
-    if (error.kind === 'not-found') {
-      return {
-        code: ERROR_CODES.orcaMissing,
-        message: '未找到 Orca 命令行，请先安装 Orca 或在环境检查里设置 ORCA_CLI_COMMAND。',
-      }
-    }
-    const detail = commandDiagnostic(error)
-    const prefix = error.kind === 'timeout' ? '创建 worktree 超时' : '创建 worktree 失败'
-    if (error.kind !== 'timeout' && UNSUPPORTED_REFERENCE.test(detail)) {
-      return {
-        code: ERROR_CODES.worktreeCreateFailed,
-        message:
-          '创建 worktree 失败：该工单链接不受 Orca 支持，worktree 未创建。请换用 Orca 能识别的工单链接，或稍后重试。',
-      }
-    }
-    return {
-      code: ERROR_CODES.worktreeCreateFailed,
-      message: detail.length === 0 ? `${prefix}。` : `${prefix}：${detail}`,
-    }
+    const detail = commandFailureDetail(error)
+    const prefix = error.kind === 'timeout' ? '创建 worktree 超时' : 'Git worktree 操作失败'
+    return { code: ERROR_CODES.worktreeCreateFailed, message: detail ? prefix + '：' + detail : prefix }
   }
-  if (error instanceof OrcaOutputError) {
+  if (error instanceof WorktreeError) {
     return { code: ERROR_CODES.worktreeCreateFailed, message: error.message }
   }
   return { code: ERROR_CODES.internal, message: '创建 worktree 时发生未预期的错误。' }

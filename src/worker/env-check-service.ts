@@ -6,7 +6,7 @@
  * - 同一工作区有检查在跑时，新请求复用进行中的那一次；
  * - 日志只记耗时和通过/失败数量，不记命令原始输出。
  *
- * 「能力诊断」列的是 Orca 侧真实存在的条件——三个后端 CLI 是否安装与登录、
+ * 「能力诊断」列的是 Alma 侧真实存在的条件——三个后端 CLI 是否安装与登录、
  * 仓库有没有远端、工作区有没有初始化、本地工单目录能不能读、
  * 入池技能与 matt 技能装没装。
  */
@@ -46,7 +46,7 @@ import {
 } from '../protocol/tracker.ts'
 import type { BackendResolver } from './backend-resolver.ts'
 import type { LogSink } from './log.ts'
-import { resolveOrcaCli } from './orca-cli.ts'
+import { resolveAlmaCli } from './alma-cli.ts'
 import type { ProbeDeadline } from './probe-deadline.ts'
 import { resolveExecutable } from './subprocess-runner.ts'
 import { FLOW_COMMANDS } from '../protocol/flow.ts'
@@ -64,7 +64,7 @@ const ENV_CHECK_BACKOFF_MAX_MS = 5 * 60 * 1000
 /**
  * 能力诊断项的 id。界面按 id 渲染标题，这里只给稳定标识。
  */
-export const ORCA_CAPABILITY_IDS = {
+export const ALMA_CAPABILITY_IDS = {
   /** gh 是否安装。 */
   cliGh: 'cli.gh',
   /** gh 是否登录了某个实例。 */
@@ -103,7 +103,7 @@ export interface EnvCheckServiceDeps {
   readonly files: EnvFiles
   /** 本地工单目录探测；只在本地 Markdown 或后端未判定时调用。 */
   readonly localIssues: LocalIssuesProbe
-  /** 技能目录扫描；Orca 没有技能服务，只能看磁盘。 */
+  /** 技能目录扫描；Alma 没有技能服务，只能看磁盘。 */
   readonly skills: SkillCatalog
   /** 命令执行器；能力诊断要自己确认三个 CLI 装没装、登录没登录。 */
   readonly run: CommandRunner
@@ -295,7 +295,7 @@ interface CollectedFacts {
   readonly facts: EnvCheckFacts
   /** 后端判定出的仓库路径；本地 Markdown 或判定失败时为 null。 */
   readonly repository: string | null
-  /** Orca 侧的能力诊断。 */
+  /** Alma 侧的能力诊断。 */
   readonly capabilities: readonly CapabilityDiagnostic[]
 }
 
@@ -310,12 +310,12 @@ async function collectFacts(
       : { status: 'pass', detail: home }
 
   // 主目录、后端、工作区与技能互不依赖，并发探测；本地工单目录与命令行链等后端结果。
-  const [backend, workspace, skills, tools, orca] = await Promise.all([
+  const [backend, workspace, skills, tools, alma] = await Promise.all([
     probeBackend(deps, workspaceRoot),
     probeWorkspace(deps.files, workspaceRoot),
     home === undefined ? Promise.resolve(unprobedSkills()) : probeSkills(deps, workspaceRoot),
     probeTools(deps),
-    probeOrcaCli(deps),
+    probeAlmaCli(deps),
   ])
   // 托管后端的工单完全来自远端：不探测本地目录，也就不会产出这一项。
   const [commands, localIssues] = await Promise.all([
@@ -331,7 +331,7 @@ async function collectFacts(
     backend: backend.outcome,
     workspace,
     localIssues,
-    orca,
+    alma,
     cli: commands.cli,
     auth: commands.auth,
     repository: commands.repository,
@@ -355,23 +355,23 @@ async function collectFacts(
 }
 
 /**
- * 探测 Orca 命令行。找不到时归为「命令行缺失」，解决区给出安装或设置
- * `ORCA_CLI_COMMAND` 的办法；探测本身超时或异常则按重试处理。
+ * 探测 Alma 命令行。找不到时归为「命令行缺失」，解决区给出安装或设置
+ * `ALMA_CLI_COMMAND` 的办法；探测本身超时或异常则按重试处理。
  * @param deps - 服务依赖。
  * @returns 版本确认后的可执行文件路径，或失败原因。
  */
-async function probeOrcaCli(deps: EnvCheckServiceDeps): Promise<ProbeOutcome> {
+async function probeAlmaCli(deps: EnvCheckServiceDeps): Promise<ProbeOutcome> {
   try {
-    const result = await deps.deadline(resolveOrcaCli(deps.run))
+    const result = await deps.deadline(resolveAlmaCli(deps.run))
     if (!result.ok) {
-      return { status: 'fail', detail: 'Orca 命令行探测超时', reason: 'timeout' }
+      return { status: 'fail', detail: 'Alma 命令行探测超时', reason: 'timeout' }
     }
     if (result.value === undefined) {
-      return { status: 'fail', detail: '未找到 Orca 命令行', reason: 'orca-cli-missing' }
+      return { status: 'fail', detail: '未找到 Alma 命令行', reason: 'alma-cli-missing' }
     }
     return { status: 'pass', detail: result.value.executable ?? result.value.command }
   } catch {
-    return { status: 'fail', detail: 'Orca 命令行探测失败', reason: 'probe-failed' }
+    return { status: 'fail', detail: 'Alma 命令行探测失败', reason: 'probe-failed' }
   }
 }
 
@@ -610,7 +610,7 @@ async function readLoggedInHosts(
 }
 
 /**
- * 组装 Orca 侧的能力诊断。
+ * 组装 Alma 侧的能力诊断。
  *
  * 缺项按「missing」给出，解决方式由检查项（items）里的 remedy 承担。
  * @param deps - 服务依赖。
@@ -651,7 +651,7 @@ async function buildCapabilities(
 
   const cli = tools.map(
     (tool, index): CapabilityDiagnostic => ({
-      id: index === 0 ? ORCA_CAPABILITY_IDS.cliGh : index === 1 ? ORCA_CAPABILITY_IDS.cliGlab : ORCA_CAPABILITY_IDS.cliTea,
+      id: index === 0 ? ALMA_CAPABILITY_IDS.cliGh : index === 1 ? ALMA_CAPABILITY_IDS.cliGlab : ALMA_CAPABILITY_IDS.cliTea,
       category: 'host-service',
       status: tool.installed ? 'present' : 'missing',
     }),
@@ -661,10 +661,10 @@ async function buildCapabilities(
     (tool, index): CapabilityDiagnostic => ({
       id:
         index === 0
-          ? ORCA_CAPABILITY_IDS.cliGhAuth
+          ? ALMA_CAPABILITY_IDS.cliGhAuth
           : index === 1
-            ? ORCA_CAPABILITY_IDS.cliGlabAuth
-            : ORCA_CAPABILITY_IDS.cliTeaAuth,
+            ? ALMA_CAPABILITY_IDS.cliGlabAuth
+            : ALMA_CAPABILITY_IDS.cliTeaAuth,
       category: 'host-service',
       status: tool.loggedIn ? 'present' : 'missing',
     }),
@@ -674,17 +674,17 @@ async function buildCapabilities(
     ...cli,
     ...auth,
     {
-      id: ORCA_CAPABILITY_IDS.remote,
+      id: ALMA_CAPABILITY_IDS.remote,
       category: 'host-service',
       status: backend.remote === undefined ? 'missing' : 'present',
     },
     {
-      id: ORCA_CAPABILITY_IDS.workspace,
+      id: ALMA_CAPABILITY_IDS.workspace,
       category: 'host-service',
       status: workspace.status === 'pass' ? 'present' : 'missing',
     },
     {
-      id: ORCA_CAPABILITY_IDS.localIssues,
+      id: ALMA_CAPABILITY_IDS.localIssues,
       category: 'host-service',
       status: localIssues?.status === 'found' ? 'present' : 'missing',
     },

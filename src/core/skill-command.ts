@@ -13,7 +13,7 @@ import {
 } from '../protocol/skill-command.ts'
 
 /**
- * Orca 认识到的 agent 类型到技能命令写法的对应。
+ * Alma 认识到的 agent 类型到技能命令写法的对应。
  *
  * 认不出的类型不投票：宁可回落到默认写法，也不要猜错前缀。
  */
@@ -31,7 +31,7 @@ const AGENT_KIND_STYLE: Readonly<Record<string, SkillCommandStyle>> = {
 
 /** 宿主里一个 agent 的类型与状态；判定写法只需要这两项。 */
 export interface AgentKindState {
-  /** agent 类型：Orca 认识到的 `claude` / `codex` / `omp` 等。 */
+  /** agent 类型：Alma 认识到的 `claude` / `codex` / `omp` 等。 */
   readonly kind: string
   /** agent 状态；`done` 表示这一轮已经结束。 */
   readonly state: string

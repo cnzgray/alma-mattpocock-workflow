@@ -2,16 +2,15 @@ English | [简体中文](README.zh-CN.md)
 
 # skills
 
-The two intake skills that ship with the plugin. Orca plugins cannot register runtime skills, so the
-bodies live here as files. After the user explicitly triggers "Install intake skills" in the panel,
-they are copied into the skill directories agents scan:
+The plugin bundles two intake skills. When the user clicks “Install intake skills” in the panel,
+the installer writes their generated content to the following agent directories.
 
 - `~/.claude/skills`
 - `~/.codex/skills`
 - `~/.agents/skills`
 
-Only existing directories are written: creating a new directory out of thin air does not make any
-agent recognize it.
+The installer uses existing directories only. It reports symbolic links and conflicting files
+and leaves them unchanged.
 
 | Skill | Purpose |
 | --- | --- |

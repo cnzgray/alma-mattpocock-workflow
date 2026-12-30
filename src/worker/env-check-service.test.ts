@@ -56,7 +56,7 @@ function harness(options: { failingAuth?: boolean; throwingHome?: boolean } = {}
   )
   const run: CommandRunner = async (command, args) => {
     if (command === 'git') return { stdout: GIT_REMOTES, stderr: '' }
-    if (args.includes('--version')) return { stdout: 'orca 1.2.3', stderr: '' }
+    if (args.includes('--version')) return { stdout: 'alma 1.2.3', stderr: '' }
     if (command === 'tea') return { stdout: '[]', stderr: '' }
     return { stdout: '✓ Logged in to github.com as me (oauth_token)', stderr: '' }
   }
@@ -194,7 +194,7 @@ describe('环境检查缓存', () => {
     })
     const run: CommandRunner = async (command, args) => {
       if (command === 'git') return { stdout: GIT_REMOTES, stderr: '' }
-      if (args.includes('--version')) return { stdout: 'orca 1.2.3', stderr: '' }
+      if (args.includes('--version')) return { stdout: 'alma 1.2.3', stderr: '' }
       if (command === 'tea') return { stdout: '[]', stderr: '' }
       return { stdout: '✓ Logged in to github.com as me (oauth_token)', stderr: '' }
     }

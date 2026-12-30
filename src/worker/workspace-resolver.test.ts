@@ -237,7 +237,7 @@ describe('工作区根目录的解析', () => {
 
     const resolution = await resolver.resolve()
 
-    expect(resolution).toEqual({ status: 'unresolved', candidates: [], contextKey: '' })
+    expect(resolution).toEqual({ status: 'unresolved', candidates: [], contextKey: 'unavailable' })
   })
 
   it('空白显示名不参与名称匹配', async () => {

@@ -1,18 +1,18 @@
 /**
- * Orca 命令行的解析与版本确认。
+ * Alma 命令行的解析与版本确认。
  *
- * 候选顺序来自 core 的纯函数；这里只负责逐个跑 `--version` 并确认它真的是 Orca CLI。
+ * 候选顺序来自 core 的纯函数；这里只负责逐个跑 `--version` 并确认它真的是 Alma CLI。
  * 找不到时返回 undefined，由调用方翻译成「命令行缺失」或环境检查失败项。
  */
 import {
-  ORCA_VERSION_TIMEOUT_MS,
-  orcaCliCandidates,
-  parseOrcaVersion,
-} from '../core/orca-cli.ts'
+  ALMA_VERSION_TIMEOUT_MS,
+  almaCliCandidates,
+  parseAlmaVersion,
+} from '../core/alma-cli.ts'
 import type { CommandRunner } from '../core/ticket.ts'
 
-/** 解析成功的 Orca 命令行。 */
-export interface OrcaCli {
+/** 解析成功的 Alma 命令行。 */
+export interface AlmaCli {
   /** 用于启动命令的候选名或路径。 */
   readonly command: string
   /** 命令执行器解析出的绝对路径；假执行器可能省略。 */
@@ -22,7 +22,7 @@ export interface OrcaCli {
 }
 
 /** 解析选项。 */
-export interface ResolveOrcaCliOptions {
+export interface ResolveAlmaCliOptions {
   /** 候选命令；缺省按环境变量与平台推导。 */
   readonly candidates?: readonly string[] | undefined
   /** 版本查询的工作目录；不影响解析。 */
@@ -30,28 +30,28 @@ export interface ResolveOrcaCliOptions {
 }
 
 /**
- * 找一台机器上可用的 Orca 命令行。
+ * 找一台机器上可用的 Alma 命令行。
  *
- * 对每个候选先跑一次 `--version`，输出里必须带语义版本；Linux 上同名读屏软件
+ * 对每个候选先跑一次 `--version`，输出里必须带名称和语义版本，其他同名程序
  * 会在这里被排除。全部失败时返回 undefined。
  * @param run - 命令执行器。
  * @param options - 候选与工作目录。
  * @returns 可用的命令行；没有时是 undefined。
  */
-export async function resolveOrcaCli(
+export async function resolveAlmaCli(
   run: CommandRunner,
-  options: ResolveOrcaCliOptions = {},
-): Promise<OrcaCli | undefined> {
+  options: ResolveAlmaCliOptions = {},
+): Promise<AlmaCli | undefined> {
   const candidates =
-    options.candidates ?? orcaCliCandidates(process.env, process.platform)
+    options.candidates ?? almaCliCandidates(process.env)
 
   for (const command of candidates) {
     try {
       const output = await run(command, ['--version'], {
         ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
-        timeoutMs: ORCA_VERSION_TIMEOUT_MS,
+        timeoutMs: ALMA_VERSION_TIMEOUT_MS,
       })
-      const version = parseOrcaVersion(output.stdout)
+      const version = parseAlmaVersion(output.stdout)
       if (version === undefined) continue
       return {
         command,

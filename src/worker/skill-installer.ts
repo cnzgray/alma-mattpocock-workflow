@@ -1,21 +1,15 @@
 /**
  * 把入池技能装进 agent 的技能目录。
  *
- * Orca 插件不能注册运行时技能，只能把技能写成文件放进 agent 会扫描的目录。
+ * Alma 插件不能注册运行时技能，只能把技能写成文件放进 agent 会扫描的目录。
  * 这是用户机器上的文件写入，因此只在用户显式触发安装动作时才执行。
  */
-import { copyFile, mkdir, stat } from 'node:fs/promises'
+import { lstat, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { join } from 'node:path'
 
-import { FLOW_COMMANDS } from '../protocol/flow.ts'
+import { createWorkflowSkills, renderSkillFile } from './workflow-skills.ts'
 import { providerSkillDirectories } from './skill-catalog.ts'
-
-/** 入池技能的名字；与协议里的命令名一致。 */
-const POOL_SKILL_NAMES = [
-  FLOW_COMMANDS.intakeBug.name,
-  FLOW_COMMANDS.intakeFeature.name,
-] as const
 
 /** 一次安装的结果。 */
 export interface SkillInstallResult {
@@ -48,23 +42,14 @@ export interface SkillInstallOptions {
 export async function installPoolSkills(options: SkillInstallOptions = {}): Promise<SkillInstallResult> {
   const targets =
     options.targets === undefined ? await existingProviderDirectories() : options.targets
-  const source = await locatePluginSkillsDirectory()
   const installed: { skill: string; directory: string }[] = []
   const failed: { skill: string; directory: string; reason: string }[] = []
 
-  if (source === undefined) {
-    for (const directory of targets) {
-      for (const skill of POOL_SKILL_NAMES) {
-        failed.push({ skill, directory, reason: '插件目录里找不到 skills 源文件' })
-      }
-    }
-    return { targets, installed, failed }
-  }
-
   for (const directory of targets) {
-    for (const skill of POOL_SKILL_NAMES) {
+    for (const definition of createWorkflowSkills()) {
+      const skill = definition.name
       try {
-        await installSkill(source, skill, directory)
+        await installSkill(directory, skill, renderSkillFile(definition))
         installed.push({ skill, directory })
       } catch (error) {
         failed.push({
@@ -79,12 +64,25 @@ export async function installPoolSkills(options: SkillInstallOptions = {}): Prom
   return { targets, installed, failed }
 }
 
-/** 把一个技能目录复制到目标目录。 */
-async function installSkill(source: string, skill: string, target: string): Promise<void> {
-  const from = join(source, skill, 'SKILL.md')
-  const to = join(target, skill, 'SKILL.md')
-  await mkdir(dirname(to), { recursive: true })
-  await copyFile(from, to)
+/** 不跟随技能目录或文件链接，不覆盖用户改过的文件。 */
+async function installSkill(target: string, skill: string, content: string): Promise<void> {
+  if (!(await lstat(target)).isDirectory()) throw new Error('技能根目录无效')
+  const directory = join(target, skill)
+  try {
+    await mkdir(directory)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+  }
+  if (!(await lstat(directory)).isDirectory()) throw new Error('技能目录无效')
+  const file = join(directory, 'SKILL.md')
+  try {
+    await writeFile(file, content, { flag: 'wx' })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+    if (!(await lstat(file)).isFile() || await readFile(file, 'utf8') !== content) {
+      throw new Error('已有不同的技能文件，请手动检查后重试')
+    }
+  }
 }
 
 /** 已经存在的 provider 技能目录。 */
@@ -111,34 +109,4 @@ async function isDirectory(path: string): Promise<boolean> {
   } catch {
     return false
   }
-}
-
-/** 路径存在且是普通文件时为 true。 */
-async function isFile(path: string): Promise<boolean> {
-  try {
-    return (await stat(path)).isFile()
-  } catch {
-    return false
-  }
-}
-
-/**
- * 找到插件自带的 `skills` 目录。
- *
- * worker 打包后位于 `<插件根>/dist/worker`，源文件位于 `<插件根>/src/worker`，
- * 两种情况下 `skills` 都在上两级；这里向上多找几层，兼容不同的安装布局。
- * @returns 目录路径；找不到时是 undefined。
- */
-async function locatePluginSkillsDirectory(): Promise<string | undefined> {
-  let current = resolve(import.meta.dirname)
-  for (let depth = 0; depth < 6; depth += 1) {
-    const candidate = join(current, 'skills')
-    if (await isFile(join(candidate, POOL_SKILL_NAMES[0], 'SKILL.md'))) {
-      return candidate
-    }
-    const parent = dirname(current)
-    if (parent === current) break
-    current = parent
-  }
-  return undefined
 }

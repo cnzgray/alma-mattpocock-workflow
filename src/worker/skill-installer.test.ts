@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, symlink, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -42,4 +42,18 @@ describe('入池技能安装', () => {
     expect(result.failed).toHaveLength(2)
     expect(result.failed[0]?.reason).toBeTruthy()
   })
+})
+
+it('重复安装幂等，拒绝覆盖用户内容和跟随符号链接', async () => {
+  const other = join(target, 'other')
+  await mkdir(other)
+  await symlink(other, join(target, 'mattwf-bug'), 'dir')
+  const install = () => installPoolSkills({ targets: [target] })
+  expect((await install()).failed).toHaveLength(1)
+  expect((await install()).installed).toHaveLength(1)
+  await expect(readFile(join(other, 'SKILL.md'))).rejects.toThrow()
+  const file = join(target, 'mattwf-feature', 'SKILL.md')
+  await writeFile(file, 'custom')
+  expect((await install()).failed).toHaveLength(2)
+  expect(await readFile(file, 'utf8')).toBe('custom')
 })

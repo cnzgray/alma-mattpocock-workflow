@@ -41,7 +41,7 @@ function facts(overrides: Partial<EnvCheckFacts> = {}): EnvCheckFacts {
     },
     workspace: pass('docs/agents/issue-tracker.md 存在'),
     localIssues: { status: 'found', files: ['.scratch/login/issues/01-token.md'] },
-    orca: pass('/Applications/Orca.app/Contents/Resources/bin/orca'),
+    alma: pass('/Applications/Alma.app/Contents/Resources/bin/alma'),
     cli: pass('/opt/homebrew/bin/gh'),
     auth: pass('已登录'),
     repository: pass('可访问 owner/repo'),
@@ -77,7 +77,7 @@ describe('环境检查判定', () => {
     expect(items.map((entry) => `${entry.id}:${String(entry.subject)}`)).toEqual([
       'home:null',
       'backend:null',
-      'orca:null',
+      'alma:null',
       'cli:github',
       'auth:github',
       'repository:github',
@@ -255,7 +255,7 @@ describe('环境检查判定', () => {
     expect(items.map((entry) => entry.id)).toEqual([
       'home',
       'backend',
-      'orca',
+      'alma',
       'workspace',
       'local-issues',
       'skill',
@@ -410,16 +410,16 @@ describe('环境检查判定', () => {
     })
   })
 
-  it('Orca 命令行缺失时给出安装或设置 ORCA_CLI_COMMAND 的解决', () => {
+  it('Alma 命令行缺失时给出安装或设置 ALMA_CLI_COMMAND 的解决', () => {
     const items = buildEnvCheckItems(
-      facts({ orca: failure('未找到 Orca 命令行', 'orca-cli-missing') }),
+      facts({ alma: failure('未找到 Alma 命令行', 'alma-cli-missing') }),
     )
 
-    expect(item(items, 'orca', null)).toMatchObject({ status: 'fail' })
-    expect(remedyOf(items, 'orca', null)).toEqual({ code: 'install-orca', subject: null })
+    expect(item(items, 'alma', null)).toMatchObject({ status: 'fail' })
+    expect(remedyOf(items, 'alma', null)).toEqual({ code: 'install-alma', subject: null })
   })
 
-  it('Orca 命令行检查不依赖工单后端，后端判定失败时仍会执行', () => {
+  it('Alma 命令行检查不依赖工单后端，后端判定失败时仍会执行', () => {
     const items = buildEnvCheckItems(
       facts({
         backend: { status: 'fail', detail: '无法判定工单后端', reason: 'backend-unavailable' },
@@ -429,7 +429,7 @@ describe('环境检查判定', () => {
       }),
     )
 
-    expect(item(items, 'orca', null)).toMatchObject({ status: 'pass' })
+    expect(item(items, 'alma', null)).toMatchObject({ status: 'pass' })
   })
 
   it('技能缺失时解决点名该项技能', () => {
