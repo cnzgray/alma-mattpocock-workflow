@@ -24,7 +24,7 @@ The worker resolves the active thread's workspaceId against local projects. Pick
 
 The panel exchanges messages through Alma and stores view preferences by repository. Links navigate the in-app browser via `alma iab goto`. Shift+Cmd-click (Shift+Ctrl elsewhere) opens the system browser. Switch between English and Chinese in the panel.
 
-Install mattwf-bug and mattwf-feature explicitly in Environment Check. Set skillCommand to claude, omp or codex to match your client. Without a reliable agent signal, auto uses the last remembered style or the Claude default. Paste and send copied prompts yourself. Worktree creation opens a new or existing Git worktree in Herdr without submitting a development task.
+Install mattwf-bug and mattwf-feature explicitly in Environment Check. Set skillCommand to claude, omp or codex to match your client. Without a reliable agent signal, auto uses the last remembered style or the Claude default. Paste and send copied prompts yourself. Worktree creation opens a new or existing Git worktree in Herdr without submitting a development task. Each worktree stores its ticket reference in mattworkflow-ticket.json inside its Git metadata directory. New branches use origin/HEAD, main, master or HEAD in that order.
 
 ## Views
 

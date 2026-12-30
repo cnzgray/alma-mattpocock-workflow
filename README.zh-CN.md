@@ -23,7 +23,7 @@ pnpm run install:plugin
 
 面板用 Alma 消息桥请求工单，按仓库保存视图偏好。链接默认通过 `alma iab goto` 导航内置浏览器，按住 Shift+Cmd（其他平台 Shift+Ctrl）点击则用系统浏览器。面板可切换中英文。
 
-在环境检查里主动安装 mattwf-bug 和 mattwf-feature。可在插件设置中按客户端选用 skillCommand 的 claude、omp 或 codex 写法。auto 缺少可靠客户端信息时依次使用记忆值和 Claude 写法。复制提示词后由用户粘贴并发送。建 worktree 会创建或复用 Git 工作树并打开 Herdr，不发送开发任务。
+在环境检查里主动安装 mattwf-bug 和 mattwf-feature。可在插件设置中按客户端选用 skillCommand 的 claude、omp 或 codex 写法。auto 缺少可靠客户端信息时依次使用记忆值和 Claude 写法。复制提示词后由用户粘贴并发送。建 worktree 会创建或复用 Git 工作树并打开 Herdr，不发送开发任务。工单关联写入工作树 Git 元数据目录的 mattworkflow-ticket.json。新分支依次尝试 origin/HEAD、main、master 和 HEAD。
 
 ## 视图
 

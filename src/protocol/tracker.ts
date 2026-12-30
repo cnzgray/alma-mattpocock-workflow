@@ -515,17 +515,17 @@ export type TicketWorktreeParams = TicketDetailParams
  * `created` 为 false 表示同分支的工作区已经存在，本次没有新建。
  */
 export interface TicketWorktreeResult {
-  /** Alma 的 worktree 标识（`<repo-id>::<path>`）。 */
+  /** 工作树的 Git 元数据目录。 */
   readonly id: string
   /** worktree 在宿主机上的绝对路径。 */
   readonly path: string
   /** Git 分支名，例如 `feat/6-ticket-one-click`。 */
   readonly branch: string
-  /** Alma 侧边栏里的显示名；新建时与分支名同值，既有工作区沿用 Alma 记下的名字。 */
+  /** 显示名，沿用工作树分支名。 */
   readonly name: string
   /**
    * 工单链接，取自后端详情，面板的「工单」字段用它。
-   * Alma 认不出该链接时不会挂到 worktree 上，而是降级写进注释。
+   * 关联保存在工作树 Git 元数据目录中的 mattworkflow-ticket.json。
    */
   readonly reference: string
   /** 本次是否真的新建了 worktree。 */
