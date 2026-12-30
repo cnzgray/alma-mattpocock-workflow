@@ -61,8 +61,8 @@ export function envCheckTitle(item: EnvCheckItem, t: Translate): string {
     }
     case 'repository':
       return t(REPOSITORY_TITLES[item.subject ?? ''] ?? 'env.title.repositoryFallback')
-    case 'orca':
-      return t('env.title.orca')
+    case 'alma':
+      return t('env.title.alma')
     case 'workspace':
       return t('env.title.workspace')
     case 'local-issues':

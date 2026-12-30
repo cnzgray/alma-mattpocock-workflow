@@ -1,5 +1,5 @@
 /**
- * 面板侧的能力诊断。Orca 侧真正决定面板能不能干活的是三项：
+ * 面板侧的能力诊断。Alma 侧真正决定面板能不能干活的是三项：
  * 面板桥（能不能把请求交给 worker）、剪贴板（能不能一键复制提示词）、
  * worker 可达（能不能完成一次请求）。
  *
@@ -16,7 +16,7 @@ export type PanelCapabilityId = (typeof PANEL_CAPABILITY_IDS)[number]
 
 /** 面板能自己探到的两项：面板桥与剪贴板。 */
 export interface PanelCapabilityProbe {
-  /** `orca.plugin.request` 是否可用。 */
+  /** `alma.postMessage / alma.onMessage` 是否可用。 */
   readonly bridge: boolean
   /** 剪贴板 API 未被权限策略拒绝，且至少有一条写入路径。 */
   readonly clipboard: boolean
@@ -29,7 +29,8 @@ export interface PanelCapabilityProbe {
 export async function probePanelCapabilities(): Promise<PanelCapabilityProbe> {
   const bridge =
     typeof window !== 'undefined' &&
-    typeof window.orca?.plugin?.request === 'function'
+    typeof window.alma?.postMessage === 'function' &&
+    typeof window.alma.onMessage === 'function'
   return { bridge, clipboard: await probeClipboardWritable() }
 }
 

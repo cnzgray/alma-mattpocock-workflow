@@ -234,7 +234,7 @@ describe('纯函数模块的双语输出', () => {
         },
         ZH,
       ).summary,
-    ).toBe('把 triage 技能装到 Orca 扫描的技能目录；装好后重新检查。')
+    ).toBe('把 triage 技能装到 Alma 扫描的技能目录；装好后重新检查。')
   })
 
   it('技能徽标、头像与 worktree 入口', () => {

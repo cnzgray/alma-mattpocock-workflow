@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { memoryStorage } from './alma-test-support.ts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { RpcResult, WorkspaceSnapshot } from '../protocol/tracker.ts'
@@ -123,23 +124,12 @@ beforeEach(() => {
   setupDom()
   PREFERENCE_STORE.clear()
   // 视图偏好存在宿主私有存储里；给它一份内存实现，返回列表时筛选才能保留。
-  window.orca = {
-    storage: {
-      get: async (key: string) => PREFERENCE_STORE.get(key),
-      set: async (key: string, value: unknown) => {
-        PREFERENCE_STORE.set(key, value)
-      },
-      delete: async (key: string) => {
-        PREFERENCE_STORE.delete(key)
-      },
-      keys: async () => [...PREFERENCE_STORE.keys()],
-    },
-  } as unknown as NonNullable<Window['orca']>
+  window.alma = memoryStorage(PREFERENCE_STORE)
 })
 
 afterEach(async () => {
   await teardownDom()
-  delete window.orca
+  delete window.alma
 })
 
 describe('详情里的阻塞项导航', () => {

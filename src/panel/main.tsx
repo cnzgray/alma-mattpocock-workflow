@@ -1,17 +1,4 @@
-/**
- * 面板入口：把 React 应用挂到 `#root`，并在启动时接上宿主事件。
- *
- * 工作区根目录由 worker 解析：面板平时传空串，让 worker 自己认领；
- * 认领不到时 worker 推 `workspace.candidates`，面板据此让用户挑一个。
- * 用户挑中的路径会作为 `workspaceRoot` 带回给 worker，worker 把它记在当前
- * 聚焦上下文里，之后的请求与刷新命令都沿用它。
- *
- * 失败不再自动重试：上下文没变时重试不可能成功，只会把工作区请求与日志刷成噪声。
- * 只在 `workspace.changed`（上下文真的变了）或用户主动刷新时重新尝试。
- *
- * 宿主事件在模块加载时就订阅：React 的副作用先子后父，若等到挂载后再订阅，
- * 子组件发出的第一个请求可能早于订阅，候选事件会被漏掉。
- */
+/** Alma sidebar entry. Only the latest confirmed workspace claim can mount ticket views. */
 import { watchBot } from './bot-watch.ts'
 import type { BotPanel } from '../protocol/bot.ts'
 import { clearDetailCache } from './detail-cache.ts'
@@ -29,7 +16,6 @@ import { LocaleProvider, useMessages } from './i18n.ts'
 import { promptCopy } from './injection.ts'
 import {
   createPanelClient,
-  parseWorkspaceCandidatesEvent,
   type PanelClient,
   type WorkspaceCandidate,
 } from './transport.ts'
@@ -40,6 +26,7 @@ import { WorkspacePicker } from './workspace-picker.tsx'
 /** 宿主事件的最新状态。 */
 interface HostState {
   readonly bot: BotPanel | null
+  readonly error: string
   readonly pending: boolean
   /** worker 推来的工作区候选；null 表示没有待选的工作区。 */
   readonly candidates: readonly WorkspaceCandidate[] | null
@@ -54,6 +41,7 @@ interface HostState {
 }
 
 let hostState: HostState = {
+  error: '',
   bot: null,
   pending: true,
   candidates: null,
@@ -93,11 +81,14 @@ let claimSequence = 0
 async function syncWorkspaceClaim(client: PanelClient, options: { choice?: string; force?: boolean } = {}): Promise<void> {
   const current = claimSequence + 1
   claimSequence = current
-  const result = await client.currentWorkspace(options)
+  const result = await client.currentWorkspace(options.choice === undefined
+    ? options
+    : { ...options, contextKey: hostState.contextKey })
   if (current !== claimSequence) return
-  if (!result.ok) {
-    updateHostState({ pending: false, candidates: null, workspaceRoot: '',
-      bot: { state: 'profile', choices: [], selected: null } })
+  if (!result.ok || !result.result.contextKey) {
+    clearDetailCache(hostState.workspaceRoot)
+    updateHostState({ pending: false, candidates: null, workspaceRoot: '', contextKey: '',
+      error: result.ok ? '' : result.error.message, bot: null })
     return
   }
 
@@ -113,12 +104,13 @@ async function syncWorkspaceClaim(client: PanelClient, options: { choice?: strin
   const needsReload =
     contextChanged || root !== hostState.workspaceRoot || nextCandidates !== previousCandidates
 
-  if (hostState.bot && needsReload) clearDetailCache(hostState.workspaceRoot)
+  if (needsReload) clearDetailCache(hostState.workspaceRoot)
   updateHostState({
     pending: false,
+    error: '',
     bot: claim.bot ?? null,
     candidates,
-    contextKey: claim.contextKey.length > 0 ? claim.contextKey : hostState.contextKey,
+    contextKey: claim.contextKey,
     workspaceRoot: root,
     ...(needsReload
       ? {
@@ -136,21 +128,9 @@ async function syncWorkspaceClaim(client: PanelClient, options: { choice?: strin
 function subscribeHostEvents(client: PanelClient): void {
   const frame = readFrame()
   if (frame === undefined) return
-  frame.plugin.on('workspace.candidates', (payload) => {
-    const event = parseWorkspaceCandidatesEvent(payload)
-    // 推来的候选属于某个聚焦上下文；上下文已经换了就不要把旧候选摆回顶部。
-    if (
-      event.contextKey.length > 0 &&
-      hostState.contextKey.length > 0 &&
-      event.contextKey !== hostState.contextKey
-    ) {
-      return
-    }
-    if (event.contextKey.length > 0) {
-      updateHostState({ candidates: event.candidates, contextKey: event.contextKey })
-      return
-    }
-    updateHostState({ candidates: event.candidates })
+  // A push only invalidates the claim. Never trust paths in an unsolicited message.
+  frame.plugin.on('workspace.candidates', () => {
+    void syncWorkspaceClaim(client)
   })
   frame.plugin.on('snapshot.refreshed', () => {
     updateHostState({ refreshToken: hostState.refreshToken + 1 })
@@ -190,9 +170,9 @@ function App(props: { readonly client: PanelClient }): React.ReactElement {
   }, [])
 
   React.useEffect(() => {
-    if (!host.bot || host.pending) return
+    if (host.pending) return
     return watchBot(force => syncWorkspaceClaim(props.client, { force }))
-  }, [props.client, host.bot?.state, host.pending])
+  }, [props.client, host.pending])
 
   const capabilities = React.useMemo(
     () => (probe === null ? [] : panelCapabilityDiagnostics(probe, workerReachable)),
@@ -204,6 +184,10 @@ function App(props: { readonly client: PanelClient }): React.ReactElement {
     [props.client],
   )
 
+  const scopedClient = React.useMemo(
+    () => createPanelClient(undefined, host.contextKey),
+    [host.contextKey],
+  )
   const candidates = host.candidates
 
   return (
@@ -215,7 +199,8 @@ function App(props: { readonly client: PanelClient }): React.ReactElement {
         <WorkspacePicker
           candidates={candidates}
           onPick={(path) => {
-            updateHostState({ candidates: null, workspaceRoot: path })
+            updateHostState({ candidates: null, pending: true })
+            void syncWorkspaceClaim(props.client, { choice: path, force: true })
           }}
         />
       )}
@@ -239,10 +224,18 @@ function App(props: { readonly client: PanelClient }): React.ReactElement {
           </button> : null}
         </div>
       ) : null}
-      {!host.pending && (!host.bot || host.workspaceRoot) ? <AvatarSourceProvider loader={loadAvatar}>
+      {!host.pending && !host.bot && !host.workspaceRoot ? (
+        <div style={{ padding: 8 }}>
+          {!candidates && <div role="alert">{host.error || t('error.noWorkspaceTickets')}</div>}
+          <button onClick={() => void syncWorkspaceClaim(props.client, { force: true })}>
+            {t('common.recheck')}
+          </button>
+        </div>
+      ) : null}
+      {!host.pending && host.workspaceRoot ? <AvatarSourceProvider loader={loadAvatar}>
         <TaskPanel
           key={`${host.workspaceRoot}:${String(host.epoch)}`}
-          client={props.client}
+          client={scopedClient}
           workspaceRoot={host.workspaceRoot}
           copy={promptCopy}
           refreshToken={host.refreshToken}
@@ -253,18 +246,6 @@ function App(props: { readonly client: PanelClient }): React.ReactElement {
   )
 }
 
-/** 主题样式表：宿主可能禁止外链样式，缺了也有内联兜底色。 */
-function injectTheme(): void {
-  if (typeof document === 'undefined') return
-  const existing = document.querySelector('link[data-mattwf-theme]')
-  if (existing !== null) return
-  const link = document.createElement('link')
-  link.rel = 'stylesheet'
-  link.href = './theme.css'
-  link.dataset['mattwfTheme'] = 'true'
-  document.head.append(link)
-}
-
 const container = document.getElementById('root')
 if (container === null) {
   throw new Error('panel root #root is missing')
@@ -272,7 +253,6 @@ if (container === null) {
 
 const client = createPanelClient()
 subscribeHostEvents(client)
-injectTheme()
 void syncWorkspaceClaim(client)
 createRoot(container).render(
   <LocaleProvider>

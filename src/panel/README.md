@@ -2,20 +2,20 @@ English | [简体中文](README.zh-CN.md)
 
 # panel
 
-The MattWorkflow panel in Orca's right sidebar (`ui: "html"`, a React app running in its own frame).
+MattWorkflow runs as a React app in the HTML sidebar created by Alma's `ui.createPanel`.
 
 ## Structure
 
-- `main.tsx`: entry point. Mounts React, subscribes to host events (`workspace.candidates` /
-  `snapshot.refreshed` / `workspace.changed`), and renders the candidate list when no workspace can
-  be claimed. It asks the worker's `workspace.current` once at startup and again after
-  `workspace.changed`; the worker decides the current path and candidates. Failures are not retried
-  automatically; a request is repeated only when the focus context changes or the user refreshes.
+- `main.tsx` asks for `workspace.current` on startup, focus, workspace changes and every three
+  seconds while visible. Only the newest response can mount the ticket view. A candidate choice
+  must be confirmed by the worker. Workspace requests carry both `contextKey` and `workspaceRoot`.
+- `host.ts` pairs Alma messages using a random per-frame prefix and a request counter. The
+  `storage.get` and `storage.set` methods persist `language` and `view-preferences`.
 - `workspace-picker.tsx`: the candidate picker at the top of the panel. Each row shows project, name,
   branch and path, and "Use" selects it; multiple workspaces on one branch are distinguished by these
   fields.
 - `transport.ts`: the only channel between the panel and the worker. Method names and input/output
-  shapes follow `src/protocol/tracker.ts`; the transport is `orca.plugin.request`, plus the three
+  shapes follow `src/protocol/tracker.ts`; the transport is `alma.postMessage / alma.onMessage`, plus the three
   extra handlers `skills.install`, `workspace.current` and `skill.command`.
 - `skill-command.ts`: reads the skill command style in effect right before a gesture is copied, so
   the copied text matches the client the user pastes into. An unreachable worker falls back to the
@@ -29,14 +29,14 @@ The MattWorkflow panel in Orca's right sidebar (`ui: "html"`, a React app runnin
 - `worktree-action.tsx`: the "Create worktree" entry on ticket list rows and the detail header, plus
   inline creation results. Availability comes from the verdict already in the snapshot; local
   Markdown and unresolved workspaces get no entry.
-- `injection.ts` + `prompt-copy.tsx`: the prompt outlet. Orca has no "fill the session input" or
-  "open a new session" API, so the panel only copies prompts to the clipboard. `clipboard.ts` tries
+- `injection.ts` + `prompt-copy.tsx`: the prompt outlet. Users copy prompts to the clipboard.
+  `clipboard.ts` tries
   the Clipboard API first; when the panel iframe lacks the `clipboard-write` permission policy the
   call is rejected and it falls back to a hidden textarea + `execCommand('copy')`. Only when both
   paths fail does it show a read-only, fully selected text box for the user to press ⌘C.
 - `view-preference.ts`: remembers filters, sorting, the two people toggles (assigned to me / created by
   me), the four row-display toggles (author / created time / updated time / assignees) and the layout
-  (flat / tree) per repository in Orca's plugin-private storage (one JSON map, at most 50 entries;
+  (flat / tree) per repository in Alma's plugin-private storage (one JSON map, at most 50 entries;
   multiple worktrees of the same repository share one). Author and created time default on, updated
   time and assignees default off, so remote-backend rows look the same as before the toggles
   existed. Local Markdown rows gain one created-time line because the time area no longer depends
@@ -120,16 +120,10 @@ The MattWorkflow panel in Orca's right sidebar (`ui: "html"`, a React app runnin
   single-choice menu instead of a native dropdown, so the view bar keeps its width in a narrow
   sidebar; the menu closes on an outside click and Esc only closes the menu. It writes the same
   `language` setting read by `i18n.ts`.
-- `theme.css`: maps the host-injected `--orca-*` tokens to the panel's own `--mwf-*` variables; light
-  and dark follow the host.
-- `external-link.tsx`: the external-link anchor. The panel iframe is `sandbox="allow-scripts"`, so a
-  plain `target="_blank"` link is blocked by the host; http(s) and mailto links go through the
-  worker's `link.open`: a plain click opens an Orca browser tab in the current workspace (`orca tab
-  create`), Orca's modifier click (Shift+Cmd on macOS, Shift+Ctrl elsewhere) or the middle mouse
-  button opens the external browser (system opener), and mailto always opens externally, without
-  depending on Orca's open-links-in-app setting; relative links keep their default browser behavior.
-  The detail header reference, Markdown bodies and comments, worktree result links and environment
-  check links share it.
+- `theme.css` is inlined at build time. The panel uses optional host colors with light and dark system fallbacks.
+- `external-link.tsx` routes HTTP(S) links through `link.open` to Alma IAB by default.
+  Shift+Cmd (macOS), Shift+Ctrl (other platforms) and middle click open the external browser.
+  Mail links always open externally.
 - `markdown-body.tsx`: a small built-in Markdown renderer. Ticket bodies are untrusted input, so raw
   HTML is never parsed and links allow only http(s) and mailto. GitLab details inline uploaded
   attachments as `data:image/` rasters; the renderer draws such data URLs as `img` only when the detail

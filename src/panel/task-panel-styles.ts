@@ -1,7 +1,5 @@
 /**
- * MattWorkflow 面板的样式常量。颜色全部走 Orca 的主题变量：
- * `--mwf-*` 由 `theme.css` 映射到宿主注入的 `--orca-*`，缺变量时用中性色兜底，
- * 深色/浅色主题跟随宿主。布局参考右侧栏任务面板的卡片式列表。
+ * 面板使用 theme.css 定义的语义色，宿主未提供对应颜色时跟随系统深浅色。
  */
 import type { CSSProperties } from 'react'
 
@@ -13,23 +11,23 @@ import type { TicketFilter, TicketSortKey } from './ticket-view.ts'
 export const MONO_FONT = 'ui-monospace, SFMono-Regular, Menlo, monospace'
 
 export const COLORS = {
-  text: 'var(--mwf-text, var(--orca-foreground, #1f2328))',
-  secondary: 'var(--mwf-text-secondary, var(--orca-muted-foreground, #57606a))',
+  text: 'var(--mwf-text, var(--alma-foreground, #1f2328))',
+  secondary: 'var(--mwf-text-secondary, var(--alma-muted-foreground, #57606a))',
   // 兜底灰在白底上要到 4.5:1，编号和“已加载”这类小字才可读。
-  tertiary: 'var(--mwf-text-tertiary, var(--orca-muted-foreground, #6e7781))',
-  border: 'var(--mwf-border, var(--orca-border, rgba(128, 128, 128, 0.25)))',
-  borderStrong: 'var(--mwf-border-strong, var(--orca-border, rgba(128, 128, 128, 0.4)))',
-  surface: 'var(--mwf-surface, var(--orca-background, transparent))',
-  surfaceActive: 'var(--mwf-surface-active, var(--orca-accent, rgba(128, 128, 128, 0.18)))',
+  tertiary: 'var(--mwf-text-tertiary, var(--alma-muted-foreground, #6e7781))',
+  border: 'var(--mwf-border, var(--alma-border, rgba(128, 128, 128, 0.25)))',
+  borderStrong: 'var(--mwf-border-strong, var(--alma-border, rgba(128, 128, 128, 0.4)))',
+  surface: 'var(--mwf-surface, var(--alma-background, transparent))',
+  surfaceActive: 'var(--mwf-surface-active, var(--alma-accent, rgba(128, 128, 128, 0.18)))',
   /** 分段控件里被选中那一段的底色：跟随宿主面板底色，宿主缺变量时用系统 Canvas 色兜底。 */
-  surfaceRaised: 'var(--mwf-surface-raised, var(--orca-card, Canvas))',
+  surfaceRaised: 'var(--mwf-surface-raised, var(--alma-card, Canvas))',
   /** 分段控件的槽底色。 */
-  track: 'var(--mwf-track, var(--orca-muted, rgba(128, 128, 128, 0.12)))',
-  accent: 'var(--mwf-accent, var(--orca-primary, #0969da))',
-  accentForeground: 'var(--mwf-accent-foreground, var(--orca-primary-foreground, #fff))',
+  track: 'var(--mwf-track, var(--alma-muted, rgba(128, 128, 128, 0.12)))',
+  accent: 'var(--mwf-accent, var(--alma-primary, #0969da))',
+  accentForeground: 'var(--mwf-accent-foreground, var(--alma-primary-foreground, #fff))',
   success: 'var(--mwf-success, #1a7f37)',
   warn: 'var(--mwf-warn, #9a6700)',
-  error: 'var(--mwf-error, var(--orca-destructive, #cf222e))',
+  error: 'var(--mwf-error, var(--alma-destructive, #cf222e))',
 } as const
 
 export const PANEL_STYLE: CSSProperties = {
@@ -164,7 +162,7 @@ export const CHIP_STYLE: CSSProperties = {
   color: COLORS.secondary,
   padding: '2px 10px',
   cursor: 'pointer',
-  font: 'inherit',
+  fontFamily: 'inherit',
   fontSize: 12,
   lineHeight: '20px',
   whiteSpace: 'nowrap',
@@ -227,7 +225,7 @@ export const VIEW_TAB_STYLE: CSSProperties = {
   padding: '9px 0 7px',
   color: COLORS.secondary,
   cursor: 'pointer',
-  font: 'inherit',
+  fontFamily: 'inherit',
   fontSize: 13,
   whiteSpace: 'nowrap',
 }

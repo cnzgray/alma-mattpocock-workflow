@@ -1,11 +1,4 @@
-/**
- * 面板到 worker 的传输层。原来走插件私有 HTTP 路由，现在走 Orca 的
- * `orca.plugin.request`：worker 用 `orca.panels.handle(name)` 注册同名 handler，
- * 面板按 `protocol/tracker.ts` 里的方法名调用，参数与返回形状不变。
- *
- * worker 抛错时请求会 reject，这里把它折成一条 `fetch-failed`，
- * 界面仍按错误码给提示。
- */
+/** Alma 消息桥负责关联请求，业务层继续校验每个 RPC 的响应。 */
 import { BOT_STATES, type BotPanel } from '../protocol/bot.ts'
 import type { EnvCheckReport } from '../protocol/env-check.ts'
 import {
@@ -117,7 +110,7 @@ export interface PanelClient {
     number: number | null,
   ): Promise<RpcResult<TicketDeleteResult>>
   /**
-   * 为一张远端工单创建 Orca 托管的 worktree；同分支已存在时返回既有工作区，
+   * 为一张远端工单创建 Alma 托管的 worktree；同分支已存在时返回既有工作区，
    * `created` 为 false。
    */
   createWorktree(
@@ -129,7 +122,7 @@ export interface PanelClient {
    * 读取 worker 当前认领的工作区与候选。面板启动与 `workspace.changed` 后用它同步：
    * 候选不依赖推送是否被去重，面板重载也不会丢掉选择区。
    */
-  currentWorkspace(options?: { choice?: string; force?: boolean }): Promise<RpcResult<WorkspaceClaim>>
+  currentWorkspace(options?: { choice?: string; force?: boolean; contextKey?: string }): Promise<RpcResult<WorkspaceClaim>>
   /**
    * 把远端头像读成 data URL。面板 frame 的 CSP 不放行远端图片，
    * 由 worker 下载后转成 `data:image/…`，界面才加载得出来。
@@ -186,11 +179,17 @@ export interface WorkspaceCandidate {
 }
 
 /**
- * 创建走 Orca 插件桥的客户端。
- * @param request - 请求实现，默认用 `orca.plugin.request`。
+ * 创建走 Alma 插件桥的客户端。
+ * @param send - Alma request transport.
+ * @param contextKey - Workspace identity at mount time.
  * @returns 面板客户端。
  */
-export function createPanelClient(request: RequestLike = defaultRequest): PanelClient {
+export function createPanelClient(send: RequestLike = defaultRequest, contextKey?: string): PanelClient {
+  // Capture the claim when mounting the panel. Late actions must retain their original identity.
+  const request: RequestLike = (method, params) =>
+    send(method, contextKey !== undefined && params && typeof params === 'object' && 'workspaceRoot' in params
+      ? { ...params, contextKey }
+      : params)
   return {
     get: (workspaceRoot) =>
       call(request, RPC_METHODS.snapshotGet, { workspaceRoot }, isSnapshotResult),
@@ -258,7 +257,7 @@ export function createPanelClient(request: RequestLike = defaultRequest): PanelC
 
 /**
  * 让 worker 把入池技能装到宿主的技能目录。
- * @param request - 请求实现，默认用 `orca.plugin.request`。
+ * @param request - 请求实现，默认用 `alma.postMessage / alma.onMessage`。
  * @returns 安装结果；worker 不可用时是一条失败结果。
  */
 export function installSkills(
@@ -268,10 +267,10 @@ export function installSkills(
 }
 
 /**
- * 让 worker 打开一个外链：在 Orca 当前工作区新开浏览器标签页，或用外部浏览器打开。
+ * 让 worker 打开一个外链：在 Alma 当前工作区新开浏览器标签页，或用外部浏览器打开。
  * @param url - 链接地址。
- * @param destination - `orca` 或 `external`。
- * @param request - 请求实现，默认用 `orca.plugin.request`。
+ * @param destination - `alma` 或 `external`。
+ * @param request - 请求实现，默认用 `alma.postMessage / alma.onMessage`。
  * @returns 打开结果；失败时带可直接显示的诊断。
  */
 export function requestOpenLink(
@@ -288,13 +287,13 @@ export function requestOpenLink(
  */
 const REQUEST_TIMEOUT_MS = 120_000
 
-/** 默认请求实现：走 Orca 注入的插件桥。 */
+/** 默认请求实现：走 Alma 注入的插件桥。 */
 function defaultRequest(name: string, input: unknown): Promise<unknown> {
   const bridge = readFrame()?.plugin
   if (bridge === undefined || typeof bridge.request !== 'function') {
     return Promise.reject(new Error(activeTranslate()('error.bridgeUnavailable')))
   }
-  return bridge.request(name, input, { timeoutMs: REQUEST_TIMEOUT_MS })
+  return bridge.request(name, input, { timeoutMs: name === WORKSPACE_CURRENT_METHOD ? 15_000 : REQUEST_TIMEOUT_MS })
 }
 
 async function call<T>(
@@ -712,7 +711,7 @@ function isLinkOpenResult(value: unknown): value is RpcResult<LinkOpenResult> {
       typeof payload === 'object' &&
       payload !== null &&
       typeof (payload as Record<string, unknown>)['opened'] === 'boolean' &&
-      ((payload as Record<string, unknown>)['destination'] === 'orca' ||
+      ((payload as Record<string, unknown>)['destination'] === 'alma' ||
         (payload as Record<string, unknown>)['destination'] === 'external'),
   )
 }

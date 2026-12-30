@@ -2,18 +2,18 @@
 
 # panel
 
-Orca 右侧栏里的 MattWorkflow 面板（`ui: "html"`，独立 frame 里跑的 React 应用）。
+MattWorkflow 是运行在 Alma `ui.createPanel` HTML 侧栏里的 React 应用。
 
 ## 结构
 
-- `main.tsx`：入口。挂载 React、接宿主事件（`workspace.candidates` / `snapshot.refreshed` /
-  `workspace.changed`）、在工作区认领不到时渲染候选列表。启动与 `workspace.changed` 后都问一次
-  worker 的 `workspace.current`，由 worker 决定当前路径与候选；失败不自动重试，只在聚焦上下文
-  变化或用户主动刷新时重新请求。
+- `main.tsx` 在启动、聚焦和工作区变化时读取 `workspace.current`，面板可见时每三秒检查一次。
+  仅最新响应生效。用户选中的路径经宿主确认后才挂载工单视图，工作区请求同时携带 `contextKey` 和 `workspaceRoot`。
+- `host.ts` 为每个页面生成随机前缀，结合递增序号匹配请求和响应。
+  `storage.get` 和 `storage.set` 用于持久化 `language` 和 `view-preferences`。
 - `workspace-picker.tsx`：面板顶部的候选选择区。每行显示项目、名称、分支与路径，点「使用」
   选定；同一分支上的多个工作区靠这些字段区分。
 - `transport.ts`：面板与 worker 的唯一通道。方法名与入参出参沿用 `src/protocol/tracker.ts`，
-  底层是 `orca.plugin.request`；另外提供 `skills.install`、`workspace.current` 与 `skill.command`
+  底层是 `alma.postMessage / alma.onMessage`；另外提供 `skills.install`、`workspace.current` 与 `skill.command`
   三个额外处理器。
 - `skill-command.ts`：复制手势前读一次当前生效的技能命令写法，复制出去的文本才和用户要粘贴
   进去的客户端对得上。worker 读不到时回落到 Claude Code 写法，不挡着复制。
@@ -23,13 +23,12 @@ Orca 右侧栏里的 MattWorkflow 面板（`ui: "html"`，独立 frame 里跑的
   提示词、命令与工单链接的复制共用。
 - `worktree-action.tsx`：工单列表行与详情头部的「建 worktree」入口，以及创建结果的原地回报；
   可用性只看快照里已有的判定，本地 Markdown 与未确定工作区不提供入口。
-- `injection.ts` + `prompt-copy.tsx`：提示词出口。Orca 没有「填会话输入框」与「开新会话」，
-  面板只把提示词复制到剪贴板。`clipboard.ts` 先试剪贴板 API；面板 iframe 没有
+- `injection.ts` + `prompt-copy.tsx`：提示词出口。面板只把提示词复制到剪贴板。`clipboard.ts` 先试剪贴板 API；面板 iframe 没有
   `clipboard-write` 权限策略时会拒绝，此时退回隐藏 textarea + `execCommand('copy')`。
   两条路都失败才给出只读、已全选的文本框由用户手动 ⌘C。
 - `view-preference.ts`：按仓库记住筛选、排序、两个人员开关（分配给我 / 我创建的）、四个行内显示开关
   （创建人 / 创建时间 / 更新时间 / 分配人）与布局（平铺 / 父子），
-  存在 Orca 的插件私有存储里（一份 JSON 映射，最多 50 个条目；同一仓库的多个 worktree 共用一份）。
+  存在 Alma 的插件私有存储里（一份 JSON 映射，最多 50 个条目；同一仓库的多个 worktree 共用一份）。
   创建人与创建时间默认打开，更新时间与分配人默认关闭，远端后端的行因此与加入开关前一致；
   本地 Markdown 的行会多出一行创建时间，因为时间区不再依附创建人（见列表条目）。
   旧存档没有人员、行内显示或布局字段、字段非法或存储不可用时逐字段回退：创建人 / 创建时间按打开，
@@ -86,13 +85,9 @@ Orca 右侧栏里的 MattWorkflow 面板（`ui: "html"`，独立 frame 里跑的
 - `language-menu.tsx`：顶栏的语言入口。用地球图标按钮打开单选菜单，不用原生下拉，
   窄侧栏里顶栏宽度不被最长文案撑开；点外部收起，Esc 只收菜单。它写的就是 `i18n.ts` 读的
   `language` 设置。
-- `theme.css`：把宿主注入的 `--orca-*` 令牌映射成面板自己的 `--mwf-*` 变量；深浅色跟随宿主。
-- `external-link.tsx`：外链锚点。面板 iframe 只有 `sandbox="allow-scripts"`，普通
-  `target="_blank"` 会被宿主拦下打不开；http(s) 与 mailto 链接经 worker 的 `link.open` 打开：
-  默认点击在 Orca 当前工作区新开浏览器标签页（`orca tab create`），按 Orca 的修饰键
-  （macOS Shift+Cmd，其他平台 Shift+Ctrl）或鼠标中键在外部浏览器打开（系统默认打开命令），
-  mailto 始终外部打开，不依赖 Orca 的站内打开设置；相对地址保留浏览器默认行为。详情头部编号、
-  Markdown 正文与评论、worktree 结果链接和环境检查链接共用它。
+- `theme.css` 在构建时内联，支持宿主颜色变量和系统深浅色。
+- `external-link.tsx` 通过 `link.open` 将 HTTP(S) 链接交给 Alma 内置浏览器。
+  Shift+Cmd（macOS）、Shift+Ctrl（其他平台）或鼠标中键交给外部浏览器。邮件链接始终外部打开。
 - `markdown-body.tsx`：自带的极简 Markdown 渲染器。工单正文是不可信输入，因此不解析原始
   HTML，链接只放行 http(s) 与 mailto。GitLab 详情会把上传附件内联成 `data:image/` 位图；
   渲染器只在详情明确启用时把这类 data URL 画成 `img`，其它后端的图片语法保持「`!` + 链接」。

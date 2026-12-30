@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { stubAlma } from './alma-test-support.ts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { LinkOpenDestination } from '../protocol/link-open.ts'
@@ -10,7 +11,7 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
-  delete window.orca
+  delete window.alma
   await teardownDom()
 })
 
@@ -23,7 +24,7 @@ function stubRequest(
   const request = vi.fn(async (_name: string, input: unknown) => {
     return handler(input as { url: string; destination: LinkOpenDestination })
   })
-  window.orca = { plugin: { request } } as unknown as NonNullable<Window['orca']>
+  window.alma = stubAlma(request)
   return request
 }
 
@@ -61,7 +62,7 @@ describe('isExternalShortcut', () => {
 })
 
 describe('ExternalLink', () => {
-  it('默认点击在 Orca 标签页打开', async () => {
+  it('默认点击在 Alma 标签页打开', async () => {
     const request = stubRequest()
     await render(<ExternalLink href="https://example.com/issues/18">工单 18</ExternalLink>)
 
@@ -70,12 +71,11 @@ describe('ExternalLink', () => {
     expect(event.defaultPrevented).toBe(true)
     expect(request).toHaveBeenCalledWith(
       'link.open',
-      { url: 'https://example.com/issues/18', destination: 'orca' },
-      expect.anything(),
+      { url: 'https://example.com/issues/18', destination: 'alma' },
     )
   })
 
-  it('按 Orca 的修饰键（Shift+Cmd/Ctrl）点击在外部浏览器打开', async () => {
+  it('按 Alma 的修饰键（Shift+Cmd/Ctrl）点击在外部浏览器打开', async () => {
     const request = stubRequest()
     await render(<ExternalLink href="https://example.com/doc">文档</ExternalLink>)
 
@@ -89,11 +89,10 @@ describe('ExternalLink', () => {
     expect(request).toHaveBeenCalledWith(
       'link.open',
       { url: 'https://example.com/doc', destination: 'external' },
-      expect.anything(),
     )
   })
 
-  it('鼠标中键点击在外部浏览器打开（与 Orca 一致）', async () => {
+  it('鼠标中键点击在外部浏览器打开（与 Alma 一致）', async () => {
     const request = stubRequest()
     await render(<ExternalLink href="https://example.com/doc">文档</ExternalLink>)
 
@@ -103,7 +102,6 @@ describe('ExternalLink', () => {
     expect(request).toHaveBeenCalledWith(
       'link.open',
       { url: 'https://example.com/doc', destination: 'external' },
-      expect.anything(),
     )
   })
 
@@ -116,23 +114,32 @@ describe('ExternalLink', () => {
     expect(request).toHaveBeenCalledWith(
       'link.open',
       { url: 'mailto:dev@example.com', destination: 'external' },
-      expect.anything(),
     )
   })
 
   it('worker 打开失败时显示错误提示，点击别处收起', async () => {
     stubRequest(() => ({
       ok: false,
-      error: { code: 'orca-missing', message: '未找到 Orca 命令行' },
+      error: { code: 'alma-missing', message: '未找到 Alma 命令行' },
     }))
     await render(<ExternalLink href="https://example.com/issues/18">工单 18</ExternalLink>)
 
     await dispatch(anchor('https://example.com/issues/18'), 'click', { clientX: 40, clientY: 50 })
 
     const alert = document.querySelector('[data-testid="link-open-error"]')
-    expect(alert?.textContent).toBe('未找到 Orca 命令行')
+    expect(alert?.textContent).toBe('未找到 Alma 命令行')
 
     await dispatch(document, 'pointerdown')
     expect(document.querySelector('[data-testid="link-open-error"]')).toBeNull()
   })
 })
+
+it.each(['javascript:alert(1)', 'data:text/html,bad', '//example.com', 'alma://thread/1', 'java\nscript:alert(1)'])(
+  'does not create an actionable anchor for %s',
+  async href => {
+    const request = stubRequest()
+    await render(<ExternalLink href={href}>#1</ExternalLink>)
+    expect(document.querySelector('a')).toBeNull()
+    expect(request).not.toHaveBeenCalled()
+  },
+)

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { stubAlma } from './alma-test-support.ts'
 import type { ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -371,7 +372,7 @@ describe('工单详情的手动技能入口', () => {
 
 describe('工单详情里的外链打开', () => {
   afterEach(() => {
-    delete window.orca
+    delete window.alma
   })
 
   function stubLinkOpen(): ReturnType<typeof vi.fn> {
@@ -381,9 +382,7 @@ describe('工单详情里的外链打开', () => {
         return { ok: true, result: { opened: true, destination } }
       },
     )
-    window.orca = {
-      plugin: { request },
-    } as unknown as NonNullable<Window['orca']>
+    window.alma = stubAlma(request)
     return request
   }
 
@@ -396,7 +395,7 @@ describe('工单详情里的外链打开', () => {
     return event
   }
 
-  it('默认点击头部工单编号由 worker 在 Orca 标签页打开', async () => {
+  it('默认点击头部工单编号由 worker 在 Alma 标签页打开', async () => {
     const request = stubLinkOpen()
     await render(
       view(
@@ -414,12 +413,11 @@ describe('工单详情里的外链打开', () => {
     expect(event.defaultPrevented).toBe(true)
     expect(request).toHaveBeenCalledWith(
       'link.open',
-      { url: 'https://example.com/issues/18', destination: 'orca' },
-      expect.anything(),
+      { url: 'https://example.com/issues/18', destination: 'alma' },
     )
   })
 
-  it('按 Orca 的修饰键点击正文 Markdown 链接时由 worker 在外部打开', async () => {
+  it('按 Alma 的修饰键点击正文 Markdown 链接时由 worker 在外部打开', async () => {
     const request = stubLinkOpen()
     await render(
       view(
@@ -438,7 +436,6 @@ describe('工单详情里的外链打开', () => {
     expect(request).toHaveBeenCalledWith(
       'link.open',
       { url: 'https://example.com/doc', destination: 'external' },
-      expect.anything(),
     )
   })
 })

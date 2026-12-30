@@ -66,8 +66,8 @@ const CLI: Readonly<Record<EnvCliBackend, CliText>> = {
 
 const SKILLS_REPO = 'https://github.com/mattpocock/skills'
 
-/** Orca 官方下载页；本机命令行缺失时先给出安装入口。 */
-const ORCA_SITE = 'https://www.onorca.dev'
+/** Alma 官方下载页；本机命令行缺失时先给出安装入口。 */
+const ALMA_SITE = 'https://alma.now'
 
 function cliOf(subject: string | null): CliText | undefined {
   return subject === 'github' || subject === 'gitlab' || subject === 'gitea'
@@ -130,10 +130,10 @@ const REMEDIES: Readonly<
           }),
     }
   },
-  'install-orca': (_context, t) => ({
-    summary: t('env.remedy.installOrca.summary'),
-    action: { kind: 'command', command: 'export ORCA_CLI_COMMAND=/path/to/orca' },
-    link: { href: ORCA_SITE, label: t('env.remedy.installOrca.link') },
+  'install-alma': (_context, t) => ({
+    summary: t('env.remedy.installAlma.summary'),
+    action: { kind: 'command', command: 'export ALMA_CLI_COMMAND=/path/to/alma' },
+    link: { href: ALMA_SITE, label: t('env.remedy.installAlma.link') },
   }),
   'login-cli': (context, t) => {
     const cli = cliOf(context.subject)

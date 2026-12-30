@@ -27,7 +27,7 @@ import { DEFAULT_ROW_FIELDS } from './view-preference.ts'
 
 const ZH = MESSAGES['zh-CN']
 const NOW = Date.parse('2026-06-01T00:00:00Z')
-const ISSUE_URL = 'https://github.com/cnzgray/orca-mattpocock-workflow/issues/15'
+const ISSUE_URL = 'https://github.com/cnzgray/alma-mattpocock-workflow/issues/15'
 
 function listTicket(): TicketSnapshot {
   return makeTicket({

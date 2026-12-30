@@ -17,7 +17,7 @@ const ERROR_MESSAGES: Partial<Record<ErrorCode, MessageId>> = {
   'tea-unauthenticated': 'error.tea-unauthenticated',
   'markdown-read-failed': 'error.markdown-read-failed',
   'ticket-not-found': 'error.ticket-not-found',
-  'orca-missing': 'error.orca-missing',
+  'alma-missing': 'error.alma-missing',
 }
 
 /**

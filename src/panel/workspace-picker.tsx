@@ -21,6 +21,7 @@ export interface WorkspacePickerProps {
 const PICKER_STYLE: React.CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
+  overflowY: 'auto',
   gap: 6,
   padding: '8px 12px',
   borderBottom: `1px solid ${COLORS.border}`,

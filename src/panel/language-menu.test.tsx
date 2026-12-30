@@ -5,6 +5,7 @@
  * 断言落在外部行为上：面板里不再有原生下拉、点图标才出现三个选项、选中项写入
  * `language` 设置并即时换语言、Esc 只收菜单。设置桥用内存实现。
  */
+import { stubAlma } from './alma-test-support.ts'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -24,21 +25,15 @@ beforeEach(() => {
   setupDom()
   stored = 'auto'
   set.mockClear()
-  window.orca = {
-    locale: 'zh-CN',
-    settings: {
-      get: async (key: string) => (key === 'language' ? stored : undefined),
-      set,
-      delete: async () => undefined,
-      keys: async () => ['language'],
-      onDidChange: () => ({ dispose: () => undefined }),
-    },
-  } as unknown as NonNullable<Window['orca']>
+  window.alma = stubAlma(async (method, params) => {
+    const { key, value } = params as { key: string; value: unknown }
+    return method === 'storage.get' ? stored : set(key, value)
+  })
 })
 
 afterEach(async () => {
   await teardownDom()
-  delete window.orca
+  delete window.alma
 })
 
 function menu() {

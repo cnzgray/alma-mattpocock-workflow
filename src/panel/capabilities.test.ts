@@ -12,7 +12,7 @@ afterEach(() => {
 })
 
 function stubFrame(): void {
-  vi.stubGlobal('window', { orca: { plugin: { request: async () => null } } })
+  vi.stubGlobal('window', { alma: { postMessage: vi.fn(), onMessage: vi.fn() } })
 }
 
 function stubPermission(state: PermissionState | 'throw'): void {
@@ -56,7 +56,7 @@ describe('probePanelCapabilities', () => {
     await expect(probePanelCapabilities()).resolves.toEqual({ bridge: true, clipboard: true })
   })
 
-  it('reports a missing bridge outside Orca', async () => {
+  it('reports a missing bridge outside Alma', async () => {
     vi.stubGlobal('window', {})
     stubPermission('granted')
 

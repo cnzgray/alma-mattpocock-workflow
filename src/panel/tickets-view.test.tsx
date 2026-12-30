@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { memoryStorage } from './alma-test-support.ts'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -158,7 +159,7 @@ describe('行内显示菜单', () => {
 
   afterEach(async () => {
     await teardownDom()
-    Reflect.deleteProperty(window, 'orca')
+    Reflect.deleteProperty(window, 'alma')
   })
 
   it('默认显示创建人与创建时间，浮层里四个开关状态正确', async () => {
@@ -317,23 +318,7 @@ describe('行内显示菜单', () => {
 
   it('开关按仓库持久化，重新挂载后恢复', async () => {
     const data = new Map<string, unknown>()
-    Object.defineProperty(window, 'orca', {
-      configurable: true,
-      value: {
-        storage: {
-          get: (key: string) => Promise.resolve(data.get(key)),
-          set: (key: string, value: unknown) => {
-            data.set(key, value)
-            return Promise.resolve()
-          },
-          delete: (key: string) => {
-            data.delete(key)
-            return Promise.resolve()
-          },
-          keys: () => Promise.resolve([...data.keys()]),
-        },
-      },
-    })
+    window.alma = memoryStorage(data)
 
     await mount(view())
     await flush()
@@ -361,7 +346,7 @@ describe('关键词搜索', () => {
 
   afterEach(async () => {
     await teardownDom()
-    Reflect.deleteProperty(window, 'orca')
+    Reflect.deleteProperty(window, 'alma')
   })
 
   const SEARCH_TICKETS: readonly TicketSnapshot[] = [

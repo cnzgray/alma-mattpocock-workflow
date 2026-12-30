@@ -1,14 +1,4 @@
-/**
- * 外链打开：面板跑在 `sandbox="allow-scripts"` 的 iframe 里，普通
- * `<a target="_blank">` 会被宿主拦下，点了打不开。点击 http(s)/mailto 链接时
- * 走 worker 的 `link.open`：
- * - 默认点击：在 Orca 当前工作区新建浏览器标签页；
- * - 按住 Orca 的修饰键（macOS Shift+Cmd，其他平台 Shift+Ctrl）或鼠标中键：外部浏览器；
- * - mailto 链接始终交给外部默认邮件客户端。
- *
- * 这与 Orca 自己打开 Markdown 链接的规则一致（Orca 需要开启“在应用内打开链接”，
- * 插件不再依赖该全局设置）。相对地址保留浏览器默认行为。
- */
+/** Open HTTP(S) links through Alma IAB or the system browser. */
 import * as React from 'react'
 import { createPortal } from 'react-dom'
 
@@ -20,7 +10,7 @@ import { requestOpenLink } from './transport.ts'
 /** 面板接管的协议：http(s) 与 mailto。相对地址留给浏览器默认行为。 */
 const EXTERNAL_PROTOCOL = /^(https?:|mailto:)/i
 
-/** http(s) 才能在 Orca 浏览器标签页里打开；mailto 只给外部打开。 */
+/** http(s) 才能在 Alma 浏览器标签页里打开；mailto 只给外部打开。 */
 const HTTP_PROTOCOL = /^https?:/i
 
 /**
@@ -36,11 +26,11 @@ function isMacPlatform(): boolean {
 }
 
 /**
- * 这次点击是否要求外部浏览器，规则与 Orca 一致：
+ * 这次点击是否要求外部浏览器，规则与 Alma 一致：
  * macOS 是 Shift+Cmd，其他平台是 Shift+Ctrl。
  * @param event - 点击事件的修饰键状态。
  * @param mac - 是否 macOS。
- * @returns 是则外部浏览器，否则交给 Orca 标签页。
+ * @returns 是则外部浏览器，否则交给 Alma 标签页。
  */
 export function isExternalShortcut(
   event: Pick<MouseEvent, 'shiftKey' | 'metaKey' | 'ctrlKey'>,
@@ -53,11 +43,11 @@ export function isExternalShortcut(
  * 一次普通点击的打开目标。
  * @param href - 链接地址。
  * @param event - 点击事件。
- * @returns `orca` 或 `external`。
+ * @returns `alma` 或 `external`。
  */
 function clickDestination(href: string, event: MouseEvent): LinkOpenDestination {
   if (!HTTP_PROTOCOL.test(href)) return 'external'
-  return isExternalShortcut(event, isMacPlatform()) ? 'external' : 'orca'
+  return isExternalShortcut(event, isMacPlatform()) ? 'external' : 'alma'
 }
 
 interface LinkError {
@@ -93,6 +83,11 @@ export function ExternalLink(
       document.removeEventListener('keydown', onKeyDown)
     }
   }, [failure])
+
+  // Ticket metadata can bypass the Markdown parser. Never expose a script or custom scheme.
+  if (!/^(?:https?:\/\/|mailto:|#|\/(?![\/\\]))/i.test(href) || /[\x00-\x1f\x7f]/.test(href)) {
+    return <span>{children}</span>
+  }
 
   const open = (destination: LinkOpenDestination, event: MouseEvent): void => {
     if (pendingRef.current) return
@@ -190,7 +185,7 @@ const NOTICE_STYLE: React.CSSProperties = {
   padding: '6px 8px',
   border: `1px solid ${COLORS.border}`,
   borderRadius: 6,
-  background: 'var(--orca-popover, var(--mwf-surface-raised, Canvas))',
+  background: 'var(--alma-popover, var(--mwf-surface-raised, Canvas))',
   boxShadow: '0 6px 16px rgba(0, 0, 0, 0.18)',
   color: COLORS.error,
   fontSize: 12,

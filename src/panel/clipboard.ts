@@ -1,9 +1,7 @@
 /**
  * 剪贴板：先调用浏览器剪贴板 API，失败时退回选中文本 + `execCommand('copy')`。
  *
- * Orca 的面板跑在 `sandbox="allow-scripts"` 的 iframe 里，没有 `clipboard-write`
- * 权限策略：`navigator.clipboard.writeText` 会被拒绝（NotAllowedError），而
- * `document.execCommand('copy')` 不受权限策略限制，只要由用户手势触发就能写入。
+ * 面板的权限策略可能拒绝 Clipboard API，此时尝试兼容复制。
  * 两条路都失败时把原因交给界面，界面永远保留可全选的只读地址。
  */
 
