@@ -2,6 +2,7 @@
  * 「建 worktree」入口与结果区的文案。可用性判定在组件里，文案只在消息目录维护，
  * 与技能徽标、错误提示的文案模块保持同一种拆分。
  */
+import type { TicketWorktreeResult } from '../protocol/tracker.ts'
 import type { Translate } from './i18n.ts'
 
 /**
@@ -46,10 +47,11 @@ export function worktreeButtonHint(
 
 /**
  * 创建成功或命中既有工作区时的说明。
- * @param created - 本次是否新建。
+ * @param result - 创建或复用结果及宿主登记状态。
  * @param t - 当前语言的翻译函数。
  * @returns 一句结果说明。
  */
-export function worktreeResultNotice(created: boolean, t: Translate): string {
-  return created ? t('worktree.notice.created') : t('worktree.notice.existing')
+export function worktreeResultNotice(result: TicketWorktreeResult, t: Translate): string {
+  if (!result.created) return t('worktree.notice.existing')
+  return result.registered === true ? t('worktree.notice.registered') : t('worktree.notice.created')
 }

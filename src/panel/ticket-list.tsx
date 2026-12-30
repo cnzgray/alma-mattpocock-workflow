@@ -398,14 +398,14 @@ const TicketRow = React.memo(function TicketRow(props: {
           <WorktreeCreateButton
             availability={availability}
             busy={worktree.busy}
+            startingSession={worktree.herdr === 'starting'}
             onClick={worktree.create}
             compact
           />
         </div>
       </div>
       <WorktreeOutcome
-        error={worktree.error}
-        result={worktree.result}
+        worktree={worktree}
         onOpenEnvCheck={props.onOpenEnvCheck}
         compact
       />

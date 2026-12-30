@@ -26,9 +26,9 @@ MattWorkflow runs as a React app in the HTML sidebar created by Alma's `ui.creat
   Codex reads `$name`.
 - `clipboard.ts`: the two-level clipboard write path (Clipboard API → hidden textarea +
   `execCommand('copy')`), shared by prompt, command and ticket-link copies.
-- `worktree-action.tsx`: the "Create worktree" entry on ticket list rows and the detail header, plus
-  inline creation results. Availability comes from the verdict already in the snapshot; local
-  Markdown and unresolved workspaces get no entry.
+- `worktree-action.tsx` creates or locates a Git worktree from a ticket row or detail header.
+  Copying the path and starting an empty Herdr Codex session are separate clicks. The session
+  request identifies the ticket and the returned worktree ID. Switching projects clears the result.
 - `injection.ts` + `prompt-copy.tsx`: the prompt outlet. Users copy prompts to the clipboard.
   `clipboard.ts` tries
   the Clipboard API first; when the panel iframe lacks the `clipboard-write` permission policy the

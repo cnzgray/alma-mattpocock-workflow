@@ -27,7 +27,7 @@ import {
   makeTicket,
   ok,
 } from './ticket-detail-test-support.ts'
-import type { PanelClient } from './transport.ts'
+import { createPanelClient, type PanelClient } from './transport.ts'
 
 const ZH = MESSAGES['zh-CN']
 const NOT_FOUND = { code: 'ticket-not-found', message: '没有这张票' } as const
@@ -437,5 +437,90 @@ describe('工单详情里的外链打开', () => {
       'link.open',
       { url: 'https://example.com/doc', destination: 'external' },
     )
+  })
+})
+
+const tree = {
+  id: '/ws/.git/worktrees/18', path: '/ws-18', branch: 'feat/18', name: 'feat/18',
+  reference: 'https://example.com/issues/18', created: true,
+}
+
+function worktreeClient(send: (method: string, input: unknown) => Promise<unknown>) {
+  const rpc = createPanelClient(send, 'thread-a')
+  return {
+    ...clientWith({ getDetail: async () => ok(makeDetail({ backend: 'github', url: tree.reference })) }),
+    createWorktree: rpc.createWorktree,
+    startHerdr: rpc.startHerdr,
+  }
+}
+
+describe('worktree and Herdr are separate user actions', () => {
+  it.each([
+    [true, true, 'worktree.notice.registered'],
+    [true, false, 'worktree.notice.created'],
+    [false, true, 'worktree.notice.existing'],
+  ] as const)('reports creation=%s and Alma registration=%s', async (created, registered, key) => {
+    const send = vi.fn().mockResolvedValue(ok({ ...tree, created, registered }))
+    await render(view(worktreeClient(send)))
+    await click(button('worktree-create'))
+    expect(mustFind('worktree-notice').textContent).toBe(ZH[key])
+    expect(mustFind('worktree-path').textContent).toBe(tree.path)
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it('only copies or starts Codex on explicit clicks, including after reuse', async () => {
+    const clipboard = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    try {
+      const session = deferred<unknown>()
+      const send = vi.fn()
+        .mockResolvedValueOnce(ok(tree))
+        .mockResolvedValueOnce(ok({ ...tree, created: false }))
+        .mockReturnValueOnce(session.promise)
+      await render(view(worktreeClient(send)))
+      expect(find('worktree-herdr')).toBeNull()
+      await click(button('worktree-create'))
+      expect(mustFind('worktree-notice').textContent).toBe(ZH['worktree.notice.created'])
+      await click(button('worktree-create'))
+      expect(mustFind('worktree-notice').textContent).toBe(ZH['worktree.notice.existing'])
+      expect(mustFind('worktree-path').textContent).toBe(tree.path)
+      expect(clipboard).not.toHaveBeenCalled()
+      const params = { workspaceRoot: '/ws', contextKey: 'thread-a', ref: '#18', number: 18 }
+      expect(send.mock.calls).toEqual([['ticket.worktree', params], ['ticket.worktree', params]])
+      await click(button('worktree-copy-path'))
+      expect(clipboard).toHaveBeenCalledExactlyOnceWith(tree.path)
+      expect(button('worktree-herdr').textContent).toContain('Codex')
+      await click(button('worktree-herdr'))
+      expect(button('worktree-herdr').disabled).toBe(true)
+      expect(button('worktree-create').disabled).toBe(true)
+      await click(button('worktree-herdr'))
+      expect(send).toHaveBeenCalledTimes(3)
+      expect(send).toHaveBeenLastCalledWith('ticket.herdr', { ...params, worktreeId: tree.id })
+      await settleWith(() => session.resolve(ok({ ...tree, created: false })))
+      expect(find('worktree-herdr')).toBeNull()
+      expect(mustFind('worktree-herdr-started').textContent).toBe(ZH['worktree.herdrStarted'])
+      expect(clipboard).toHaveBeenCalledTimes(1)
+    } finally {
+      clipboard.mockRestore()
+    }
+  })
+
+  it('keeps the path on launch failure, then drops it and ignores late replies after a switch', async () => {
+    const session = deferred<unknown>()
+    const send = vi.fn()
+      .mockResolvedValueOnce(ok(tree))
+      .mockResolvedValueOnce(fail(NOT_FOUND))
+      .mockReturnValueOnce(session.promise)
+    const client = worktreeClient(send)
+    await render(view(client))
+    await click(button('worktree-create'))
+    await click(button('worktree-herdr'))
+    expect(mustFind('worktree-error').textContent).toBe(ZH['error.ticket-not-found'])
+    expect(mustFind('worktree-path').textContent).toBe(tree.path)
+    await click(button('worktree-herdr'))
+    await render(view(client, { workspaceRoot: '/other' }))
+    await settleWith(() => session.resolve(ok({ ...tree, created: false })))
+    expect(find('worktree-result')).toBeNull()
+    expect(find('worktree-herdr-started')).toBeNull()
+    expect(find('worktree-error')).toBeNull()
   })
 })

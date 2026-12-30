@@ -79,6 +79,8 @@ export interface WorktreeCreateState {
   readonly result: TicketWorktreeResult | null
   /** 发起创建；进行中重复调用会被忽略。 */
   readonly create: () => void
+  readonly startHerdr: () => void
+  readonly herdr: 'idle' | 'starting' | 'started'
 }
 
 /**
@@ -96,35 +98,48 @@ export function useWorktreeCreate(
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<RpcErrorBody | null>(null)
   const [result, setResult] = React.useState<TicketWorktreeResult | null>(null)
+  const [herdr, setHerdr] = React.useState<WorktreeCreateState['herdr']>('idle')
   const running = React.useRef(false)
   // 换票或换工作区后，旧请求的响应不能覆盖新状态。
   const generation = React.useRef(0)
   const ref = ticket?.ref
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     generation.current += 1
     setBusy(false)
     setError(null)
     setResult(null)
+    setHerdr('idle')
     running.current = false
-  }, [workspaceRoot, ref])
+  }, [client, workspaceRoot, ref])
 
-  const create = (): void => {
+  const run = (worktreeId?: string): void => {
+    if (worktreeId !== undefined && (!result || herdr !== 'idle')) return
     if (running.current || workspaceRoot === undefined || ticket === null) return
     running.current = true
     const request = generation.current + 1
     generation.current = request
-    setBusy(true)
+    if (worktreeId === undefined) {
+      setBusy(true)
+      setResult(null)
+      setHerdr('idle')
+    } else {
+      setHerdr('starting')
+    }
     setError(null)
 
     void (async () => {
       try {
-        const response = await client.createWorktree(workspaceRoot, ticket.ref, ticket.number)
+        const response = worktreeId === undefined
+          ? await client.createWorktree(workspaceRoot, ticket.ref, ticket.number)
+          : await client.startHerdr(workspaceRoot, ticket.ref, ticket.number, worktreeId)
         if (generation.current !== request) return
         if (response.ok) {
-          setResult(response.result)
+          if (worktreeId === undefined) setResult(response.result)
+          else setHerdr('started')
           return
         }
+        setHerdr('idle')
         setError(response.error)
       } finally {
         if (generation.current === request) {
@@ -135,13 +150,18 @@ export function useWorktreeCreate(
     })()
   }
 
-  return { busy, error, result, create }
+  return {
+    busy, error, result, herdr,
+    create: () => run(),
+    startHerdr: () => { if (result) run(result.id) },
+  }
 }
 
 /** 「建 worktree」按钮。禁用时把原因放在 title 与 aria-label 里。 */
 export function WorktreeCreateButton(props: {
   readonly availability: WorktreeAvailability
   readonly busy: boolean
+  readonly startingSession: boolean
   readonly onClick: () => void
   /** 列表行里的紧凑版：22px 高、与技能徽标同排。 */
   readonly compact?: boolean
@@ -156,7 +176,7 @@ export function WorktreeCreateButton(props: {
       type="button"
       data-testid="worktree-create"
       data-hover="soft"
-      disabled={!props.availability.enabled || props.busy}
+      disabled={!props.availability.enabled || props.busy || props.startingSession}
       title={hint}
       aria-label={t('worktree.aria', { action: t('worktree.action'), hint })}
       onClick={(event) => {
@@ -181,43 +201,51 @@ export function WorktreeCreateButton(props: {
  * @returns 结果区；没有结果也没有错误时不渲染。
  */
 export function WorktreeOutcome(props: {
-  readonly error: RpcErrorBody | null
-  readonly result: TicketWorktreeResult | null
+  readonly worktree: WorktreeCreateState
   readonly onOpenEnvCheck?: ((code: ErrorCode) => void) | undefined
   readonly compact?: boolean
 }): React.ReactElement | null {
   const t = useMessages()
-  if (props.error !== null) {
-    const error = props.error
-    return (
-      <div
-        role="alert"
-        data-testid="worktree-error"
-        style={{ ...ERROR_STYLE, ...(props.compact === true ? ERROR_COMPACT_STYLE : undefined) }}
-      >
-        <div>{errorText(error, t)}</div>
-        {isEnvIssue(error.code) && props.onOpenEnvCheck !== undefined ? (
-          <button
-            type="button"
-            data-testid="worktree-open-env"
-            data-hover="soft"
-            onClick={() => {
-              props.onOpenEnvCheck?.(error.code)
-            }}
-            style={{ ...BUTTON_STYLE, marginTop: 4 }}
-          >
-            {t('worktree.openEnvCheck')}
-          </button>
-        ) : null}
-      </div>
-    )
-  }
-
-  if (props.result === null) return null
-  return <WorktreeSuccess result={props.result} compact={props.compact === true} />
+  const { error, result, herdr, startHerdr } = props.worktree
+  return (
+    <>
+      {result && (
+        <WorktreeSuccess
+          result={result}
+          compact={props.compact === true}
+          herdr={herdr}
+          startHerdr={startHerdr}
+        />
+      )}
+      {error && (
+        <div
+          role="alert"
+          data-testid="worktree-error"
+          style={{ ...ERROR_STYLE, ...(props.compact === true ? ERROR_COMPACT_STYLE : undefined) }}
+        >
+          <div>{errorText(error, t)}</div>
+          {isEnvIssue(error.code) && props.onOpenEnvCheck !== undefined ? (
+            <button
+              type="button"
+              data-testid="worktree-open-env"
+              data-hover="soft"
+              onClick={() => {
+                props.onOpenEnvCheck?.(error.code)
+              }}
+              style={{ ...BUTTON_STYLE, marginTop: 4 }}
+            >
+              {t('worktree.openEnvCheck')}
+            </button>
+          ) : null}
+        </div>
+      )}
+    </>
+  )
 }
 
 function WorktreeSuccess(props: {
+  readonly herdr: WorktreeCreateState['herdr']
+  readonly startHerdr: () => void
   readonly result: TicketWorktreeResult
   readonly compact: boolean
 }): React.ReactElement {
@@ -228,7 +256,7 @@ function WorktreeSuccess(props: {
   return (
     <div data-testid="worktree-result" style={props.compact ? RESULT_COMPACT_STYLE : RESULT_STYLE}>
       <div data-testid="worktree-notice" style={NOTICE_STYLE}>
-        {worktreeResultNotice(result.created, t)}
+        {worktreeResultNotice(result, t)}
       </div>
       <div style={LINE_STYLE}>
         <span style={LABEL_STYLE}>{t('worktree.branch')}</span>
@@ -251,6 +279,8 @@ function WorktreeSuccess(props: {
         >
           {result.reference}
         </ExternalLink>
+      </div>
+      <div style={LINE_STYLE}>
         <button
           type="button"
           data-testid="worktree-copy-path"
@@ -264,6 +294,23 @@ function WorktreeSuccess(props: {
         >
           {copied.state === 'copied' ? t('worktree.copiedPath') : t('worktree.copyPath')}
         </button>
+        {props.herdr === 'started' ? (
+          <span role="status" data-testid="worktree-herdr-started" style={NOTICE_STYLE}>
+            {t('worktree.herdrStarted')}
+          </span>
+        ) : (
+          <button
+            type="button"
+            data-testid="worktree-herdr"
+            data-hover="soft"
+            title={t('worktree.herdrHint')}
+            disabled={props.herdr === 'starting'}
+            onClick={props.startHerdr}
+            style={COPY_BUTTON_STYLE}
+          >
+            {props.herdr === 'starting' ? t('worktree.herdrBusy') : t('worktree.herdr')}
+          </button>
+        )}
         {copied.state === 'failed' ? (
           <span role="status" data-testid="worktree-copy-error" style={COPY_ERROR_STYLE}>
             {t('worktree.copyFailed')}

@@ -24,7 +24,6 @@ import type {
   TicketDetail,
   TicketPatch,
   TicketSnapshot,
-  TicketWorktreeResult,
 } from '../protocol/tracker.ts'
 import { authorName, authorTitle } from './author-text.ts'
 import { errorText } from './error-text.ts'
@@ -91,6 +90,7 @@ import { useTicketActions } from './ticket-actions.ts'
 import {
   WorktreeCreateButton,
   WorktreeOutcome,
+  type WorktreeCreateState,
   useWorktreeCreate,
   worktreeAvailability,
 } from './worktree-action.tsx'
@@ -221,6 +221,7 @@ export function TicketDetailView(props: TicketDetailViewProps): React.ReactEleme
         <WorktreeCreateButton
           availability={worktreeState}
           busy={worktree.busy}
+          startingSession={worktree.herdr === 'starting'}
           onClick={worktree.create}
         />
         {detail === null ? null : (
@@ -260,8 +261,7 @@ export function TicketDetailView(props: TicketDetailViewProps): React.ReactEleme
           blockersExpanded={blockersExpanded}
           onOpenBlocker={props.onOpenBlocker}
           onApply={mutation.apply}
-          worktreeError={worktree.error}
-          worktreeResult={worktree.result}
+          worktree={worktree}
           onOpenEnvCheck={props.onOpenEnvCheck}
         />
       ) : request.phase === 'error' ? (
@@ -373,8 +373,7 @@ function DetailContent(props: {
   readonly blockersExpanded: boolean
   readonly onOpenBlocker: (ref: string) => void
   readonly onApply: (patch: TicketPatch) => void
-  readonly worktreeError: RpcErrorBody | null
-  readonly worktreeResult: TicketWorktreeResult | null
+  readonly worktree: WorktreeCreateState
   readonly onOpenEnvCheck: (code: ErrorCode) => void
 }): React.ReactElement {
   const t = useMessages()
@@ -399,8 +398,7 @@ function DetailContent(props: {
       ) : null}
       <CopyFailure copy={props.copy} url={detail.url} />
       <WorktreeOutcome
-        error={props.worktreeError}
-        result={props.worktreeResult}
+        worktree={props.worktree}
         onOpenEnvCheck={props.onOpenEnvCheck}
       />
       <PromptCopyArea state={props.copyState} onDismiss={props.onDismissCopy} />

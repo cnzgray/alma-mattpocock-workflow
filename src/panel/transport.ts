@@ -110,13 +110,20 @@ export interface PanelClient {
     number: number | null,
   ): Promise<RpcResult<TicketDeleteResult>>
   /**
-   * 为一张远端工单创建 Alma 托管的 worktree；同分支已存在时返回既有工作区，
+   * 为远端工单创建或定位关联的 Git worktree；复用时，
    * `created` 为 false。
    */
   createWorktree(
     workspaceRoot: string,
     ref: string,
     number: number | null,
+  ): Promise<RpcResult<TicketWorktreeResult>>
+  /** Start an empty Codex session for a verified ticket association, never for a supplied path. */
+  startHerdr(
+    workspaceRoot: string,
+    ref: string,
+    number: number | null,
+    worktreeId: string,
   ): Promise<RpcResult<TicketWorktreeResult>>
   /**
    * 读取 worker 当前认领的工作区与候选。面板启动与 `workspace.changed` 后用它同步：
@@ -245,6 +252,8 @@ export function createPanelClient(send: RequestLike = defaultRequest, contextKey
         { workspaceRoot, ref, number },
         isTicketWorktreeResult,
       ),
+    startHerdr: (workspaceRoot, ref, number, worktreeId) =>
+      call(request, RPC_METHODS.ticketHerdr, { workspaceRoot, ref, number, worktreeId }, isTicketWorktreeResult),
     currentWorkspace: (options = {}) =>
       call(request, WORKSPACE_CURRENT_METHOD, options, isWorkspaceClaimResult),
     readAvatar: (url) => {
@@ -666,6 +675,7 @@ function isTicketWorktree(value: unknown): value is TicketWorktreeResult {
   if (!('name' in value) || typeof value.name !== 'string') return false
   if (!('reference' in value) || typeof value.reference !== 'string') return false
   if (!('created' in value) || typeof value.created !== 'boolean') return false
+  if ('registered' in value && typeof value.registered !== 'boolean') return false
   return true
 }
 

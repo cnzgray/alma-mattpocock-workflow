@@ -21,8 +21,8 @@ MattWorkflow 是运行在 Alma `ui.createPanel` HTML 侧栏里的 React 应用�
   `/名字`，omp 只展开 `/skill:名字 <参数>`（名字后必须紧跟一个空格，参数在它之后），Codex 认 `$名字`。
 - `clipboard.ts`：剪贴板写入的两级路径（剪贴板 API → 隐藏 textarea + `execCommand('copy')`），
   提示词、命令与工单链接的复制共用。
-- `worktree-action.tsx`：工单列表行与详情头部的「建 worktree」入口，以及创建结果的原地回报；
-  可用性只看快照里已有的判定，本地 Markdown 与未确定工作区不提供入口。
+- `worktree-action.tsx` 从工单列表行或详情头部创建或查找 Git 工作树。
+  复制路径和新建 Herdr 空白 Codex 会话需要分别点击。启动请求携带工单信息和工作树 ID，切换工程时清除结果。
 - `injection.ts` + `prompt-copy.tsx`：提示词出口。面板只把提示词复制到剪贴板。`clipboard.ts` 先试剪贴板 API；面板 iframe 没有
   `clipboard-write` 权限策略时会拒绝，此时退回隐藏 textarea + `execCommand('copy')`。
   两条路都失败才给出只读、已全选的文本框由用户手动 ⌘C。
