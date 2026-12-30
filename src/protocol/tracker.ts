@@ -533,6 +533,8 @@ export interface TicketWorktreeResult {
    * 关联保存在工作树 Git 元数据目录中的 mattworkflow-ticket.json。
    */
   readonly reference: string
+  /** 仅新建时返回，true 表示已核验 Alma 子工程登记成功。 */
+  readonly registered?: boolean
   /** 本次是否真的新建了 worktree。 */
   readonly created: boolean
 }
