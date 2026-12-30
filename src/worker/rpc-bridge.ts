@@ -181,9 +181,9 @@ export function registerRpcHandlers(orca: OrcaWorkerApi, deps: RpcBridgeDeps): v
     deps.workspace.invalidate()
     let resolution = await deps.workspace.resolve()
     if (choice !== undefined) {
+      const choices = resolution.status === 'resolved' ? resolution.choices : resolution.candidates
       if (!isRecord(input) || input.contextKey !== resolution.contextKey ||
-          resolution.status === 'resolved' ||
-          !resolution.candidates.some(candidate => candidate.path === choice)) return changed()
+          !choices?.some(candidate => candidate.path === choice)) return changed()
       await deps.workspace.prefer(choice, resolution.contextKey)
       deps.workspace.invalidate()
       resolution = await deps.workspace.resolve()
@@ -191,9 +191,17 @@ export function registerRpcHandlers(orca: OrcaWorkerApi, deps: RpcBridgeDeps): v
           resolution.root !== choice) return changed()
     }
     if (resolution.status === 'resolved') {
+      // Reuse the compact repository switcher after an explicit choice.
+      const choices = resolution.choices
+      const switcher = choices && choices.length > 1 ? {
+        bot: {
+          state: 'bound', selected: resolution.root,
+          choices: choices.map(candidate => ({ id: candidate.path, name: candidate.path })),
+        },
+      } : {}
       return {
         ok: true,
-        result: { root: resolution.root, contextKey: resolution.contextKey, candidates: [] },
+        result: { root: resolution.root, contextKey: resolution.contextKey, candidates: [], ...switcher },
       }
     }
     reportWorkspaceFailure(orca, resolution, deps.log)

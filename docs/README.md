@@ -22,8 +22,8 @@ English | [简体中文](README.zh-CN.md)
 
 | Topic | English | 简体中文 |
 | --- | --- | --- |
-| Project overview and publishing | [README](../README.md) | [README](../README.zh-CN.md) |
-| Development and release flow | [development.md](development.md) | [development.zh-CN.md](development.zh-CN.md) |
+| Project overview and installation | [README](../README.md) | [README](../README.zh-CN.md) |
+| Development and local verification | [development.md](development.md) | [development.zh-CN.md](development.zh-CN.md) |
 | Domain terms | [GLOSSARY](../GLOSSARY.md) | [GLOSSARY](../GLOSSARY.zh-CN.md) |
 | Adapters | [src/adapters](../src/adapters/README.md) | [src/adapters](../src/adapters/README.zh-CN.md) |
 | Core logic | [src/core](../src/core/README.md) | [src/core](../src/core/README.zh-CN.md) |

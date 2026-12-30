@@ -19,8 +19,8 @@
 
 | 主题 | English | 简体中文 |
 | --- | --- | --- |
-| 项目概览与发布 | [README](../README.md) | [README](../README.zh-CN.md) |
-| 开发与发布流程 | [development.md](development.md) | [development.zh-CN.md](development.zh-CN.md) |
+| 项目概览与安装 | [README](../README.md) | [README](../README.zh-CN.md) |
+| 开发与本机验收 | [development.md](development.md) | [development.zh-CN.md](development.zh-CN.md) |
 | 领域术语 | [GLOSSARY](../GLOSSARY.md) | [GLOSSARY](../GLOSSARY.zh-CN.md) |
 | 适配器 | [src/adapters](../src/adapters/README.md) | [src/adapters](../src/adapters/README.zh-CN.md) |
 | 核心逻辑 | [src/core](../src/core/README.md) | [src/core](../src/core/README.zh-CN.md) |

@@ -474,3 +474,20 @@ it('Alma rejects unbound requests and rechecks the thread before writing and bef
   contextKey = 'thread-A'
   await expect(handlers.get(RPC_METHODS.ticketGet)!(input, panelContext)).rejects.toThrow('工程已切换')
 })
+
+it('allows reselection only among current thread candidates', async () => {
+  const { orca, handlers } = fakeOrca()
+  const choices = ['a','b'].map(id => ({id, name:id, path:'/'+id, project:null, branch:null, kind:'folder' as const}))
+  let candidate = choices[0]!
+  const contextKey = 'multi'
+  registerRpcHandlers(orca, {...recordingServices(), log, workspace: {
+    invalidate() {},
+    async resolve() { return {status:'resolved', candidate, root:candidate.path, contextKey, choices} },
+    async prefer(path) { candidate = choices.find(c => c.path === path)! },
+  }})
+  const pick = handlers.get(WORKSPACE_CURRENT_REQUEST)!
+  expect(await pick({contextKey, choice:'/x'}, panelContext)).toMatchObject({ok:false})
+  expect(await pick({contextKey, choice:'/b'}, panelContext)).toMatchObject({
+    ok:true, result:{root:'/b', bot:{selected:'/b', choices:[{id:'/a'},{id:'/b'}]}},
+  })
+})
