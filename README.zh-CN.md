@@ -4,7 +4,7 @@
 
 Alma 插件：在右侧栏运行 [mattpocock/skills](https://github.com/mattpocock/skills) 工作流的工单面板。
 
-工单的判定规则、triage 标签、提示词手势与流程说明都在本仓库内实现，
+工单的判定规则、triage 标签、提示词手势与流程说明都在本仓库内实现。
 
 ## 本机安装
 
