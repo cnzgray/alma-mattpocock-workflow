@@ -1,12 +1,13 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { CommandRunner } from '../core/ticket.ts'
 import { createAlmaContext } from './alma-context.ts'
 import { createWorkspaceResolver } from './workspace-resolver.ts'
 
 const cleanup: string[] = []
+afterEach(() => vi.unstubAllGlobals())
 afterEach(() => cleanup.splice(0).forEach(root => rmSync(root, { recursive: true, force: true })))
 
 function fixture() {
@@ -23,6 +24,10 @@ function fixture() {
     calls.push(args)
     let stdout = ''
     switch (args[0]) {
+      case 'worktree':
+        stdout = 'worktree ' + a + '\0branch refs/heads/main\0\0worktree ' +
+          a + '-feat-6\0branch refs/heads/feat/6\0\0'
+        break
       case '--version': stdout = 'alma 0.4.3202'; break
       case 'thread':
         stdout = JSON.stringify({ id: args[2], workspaceId: state.workspaceId })
@@ -86,4 +91,42 @@ it('无焦点时仅用显式候选，Herdr 不自动选仓，远端不可当成�
   expect(await resolver.resolve()).toMatchObject({ root: b, contextKey: first.contextKey })
   state.herdr = ''
   expect(await resolver.resolve()).toMatchObject({ status: 'ambiguous' })
+})
+
+it('只按 existingPath 登记本机主工程，拒绝归档路径、错误父工程和过期上下文', async () => {
+  const { a, state, resolver, host } = fixture()
+  const path = a + '-feat-6'
+  mkdirSync(path)
+  const parent = { id: 'one', path: a, archivedAt: null, remoteHostId: null,
+    isWorktree: false, isTemporary: false, isSession: false }
+  const rows: unknown[] = [parent]
+  const api = vi.fn(async (_url: string, options: RequestInit) => Response.json(options.method === 'POST'
+    ? { setupResult: null, worktreePath: path,
+        workspace: { id: 'child', isWorktree: true, parentWorkspaceId: 'one', worktreeBranch: 'feat/6' } }
+    : rows))
+  vi.stubGlobal('fetch', api)
+  const { contextKey } = await resolver.resolve()
+  const register = () => host.call('workspace.registerWorktree', { root: a, path, contextKey })
+  expect(await register()).toBe(true)
+  expect(api.mock.calls[1]).toMatchObject(['http://127.0.0.1:23001/api/workspaces/one/git/worktrees', {
+    method: 'POST', redirect: 'error', credentials: 'omit', body: JSON.stringify({ existingPath: path }),
+  }])
+  rows.push({ id: 'archived', path, archivedAt: '2026-01-01' })
+  expect(await register()).toBe(false)
+  rows.pop()
+  parent.id = 'other'
+  expect(await register()).toBe(false)
+  parent.id = 'one'
+  state.thread = 'changed'
+  expect(await register()).toBe(false)
+  expect(api.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(1)
+})
+
+it('Herdr 候选的打开命令不会隐式创建 Codex 会话', async () => {
+  const { state, host, calls, b, resolver } = fixture()
+  state.thread = ''
+  state.herdr = 'hc:sp1  "second"  ' + b + '  1 chat (1 free)'
+  const { contextKey } = await resolver.resolve()
+  await expect(host.call('workspace.open', { contextKey, workspaceId: 'hc:sp1' })).rejects.toThrow()
+  expect(calls.some(args => args.includes('new'))).toBe(false)
 })

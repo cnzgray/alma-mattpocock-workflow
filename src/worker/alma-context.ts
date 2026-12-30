@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, isAbsolute, join } from 'node:path'
+import { parseWorktreeListOutput } from '../core/worktree.ts'
 import { isRecord } from '../core/json.ts'
 import type { CommandRunner } from '../core/ticket.ts'
 import { resolveAlmaCli } from './alma-cli.ts'
@@ -131,9 +132,55 @@ export function createAlmaContext(c: AlmaContext, run: CommandRunner): OrcaWorke
     const contextKey = fingerprint([thread ?? anonymous, binding, workspaceId, workspaces])
     return { contextKey, workspaces, workspaceId, displayName: '', branch: '' }
   }
+  // 仅向固定回环地址登记当前主工程下已经由 Git 创建的目录。绝不请求 Alma 建分支或执行 setup。
+  async function register(params: Record<string, unknown>): Promise<boolean> {
+    const { root, path, contextKey } = params
+    if (typeof root !== 'string' || typeof path !== 'string' || !isAbsolute(path) ||
+        !contextKey || realpathSync(path) !== path || realpathSync(root) !== root) return false
+    const context = await inspect()
+    const parent = context.workspaces[0]
+    if (context.contextKey !== contextKey || !parent || !validId(parent.projectId) ||
+        context.workspaceId !== parent.projectId || parent.path !== root || context.workspaces.length !== 1) return false
+    const base = 'http://127.0.0.1:23001/api/workspaces'
+    const options = { redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(4000) } as const
+    const response = await fetch(base + '?includeHiddenTemporary=true&includeWorktrees=true&includeArchived=true', options)
+    if (!response.ok) return false
+    const rows: unknown = await response.json()
+    if (!Array.isArray(rows) || !rows.every(isRecord)) return false
+    const owners = rows.filter(row => row.id === parent.projectId || row.path === root)
+    const owner = owners[0]
+    if (owners.length !== 1 || !owner || owner.id !== parent.projectId || owner.path !== root ||
+        owner.remoteHostId !== null || owner.archivedAt !== null || owner.isWorktree !== false ||
+        owner.isTemporary !== false || owner.isSession !== false) return false
+    for (const row of rows) {
+      if (typeof row.path !== 'string' || row.path === path) return false
+      try {
+        if (realpathSync(row.path) === path) return false
+      } catch {
+        // 已归档目录可能已从磁盘删除，仍已按原始路径检查。
+      }
+    }
+    const listing = await run('git', ['worktree', 'list', '--porcelain', '-z'], { cwd: root, timeoutMs: 3000 })
+    const trees = parseWorktreeListOutput(listing.stdout)
+    const tree = trees?.find(item => item.path === path)
+    if (trees?.[0]?.path !== root || path === root || !tree?.branch ||
+        path !== root + '-' + tree.branch.replaceAll('/', '-') || (await inspect()).contextKey !== contextKey) {
+      return false
+    }
+    const result = await fetch(base + '/' + parent.projectId + '/git/worktrees', {
+      ...options, method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ existingPath: path }),
+    })
+    if (!result.ok) return false
+    const data: unknown = await result.json()
+    return isRecord(data) && data.setupResult === null && data.worktreePath === path &&
+      isRecord(data.workspace) && validId(data.workspace.id) && data.workspace.isWorktree === true &&
+      data.workspace.parentWorkspaceId === parent.projectId && data.workspace.worktreeBranch === tree.branch
+  }
   return {
-    has: method => ['workspace.readContext', 'workspace.list', 'workspace.open', 'workspace.validate'].includes(method),
+    has: method => ['workspace.registerWorktree', 'workspace.readContext', 'workspace.list', 'workspace.open', 'workspace.validate'].includes(method),
     async call(method, params) {
+      if (method === 'workspace.registerWorktree' && isRecord(params)) return register(params).catch(() => false)
       if (method === 'workspace.readContext') return inspect()
       if (method === 'workspace.list') return { workspaces: (await inspect()).workspaces, truncated: false }
       if ((method === 'workspace.open' || method === 'workspace.validate') && isRecord(params)) {
@@ -149,9 +196,8 @@ export function createAlmaContext(c: AlmaContext, run: CommandRunner): OrcaWorke
           }
         }
         if (method === 'workspace.validate') return true
-        return target.projectId && target.projectId === target.id
-          ? command('ref', 'open', 'alma://project/' + target.projectId)
-          : command('herdr', 'new', '--cwd', target.path, '--new-workspace', '--agent', 'codex')
+        if (!target.projectId) throw new Error('该目录未登记为 Alma 工程，请在 Herdr 中定位。')
+        return command('ref', 'open', 'alma://project/' + target.projectId)
       }
       throw new Error('不支持的 Alma 工作区操作')
     },

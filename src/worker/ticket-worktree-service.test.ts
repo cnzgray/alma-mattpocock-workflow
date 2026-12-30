@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync, readFileSync } from 'node:fs'
+import { mkdirSync, existsSync, mkdtempSync, realpathSync, rmSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -80,49 +80,98 @@ async function fixture() {
     return { stdout: '', stderr: '' }
   }
   const beforeWrite = vi.fn(async () => {})
-  function handle(detail: Partial<TicketDetail> = {}, kind: BackendKind = 'github') {
-    return createTicketWorktreeService({ run, resolve: resolver(kind, detail), now: Date.now, log, beforeWrite,
-      candidates: () => ['alma'] }).handle(RPC_METHODS.ticketWorktree, { workspaceRoot: root, ref: '#6', number: 6 })
+  const registerWorktree = vi.fn(async (_root: string, _path: string) => true)
+  function handle(detail: Partial<TicketDetail> = {}, kind: BackendKind = 'github',
+    session?: Record<string, unknown>) {
+    return createTicketWorktreeService({ run, resolve: resolver(kind, detail), now: Date.now, log, beforeWrite, registerWorktree,
+      candidates: () => ['alma'] }).handle(session ? RPC_METHODS.ticketHerdr : RPC_METHODS.ticketWorktree,
+        { workspaceRoot: root, ref: '#6', number: 6, contextKey: 'project', ...session })
   }
-  return { root, git, opens, state, handle, beforeWrite }
+  return { root, git, opens, state, handle, beforeWrite, registerWorktree }
 }
 
-it('真实 Git 创建、关联和复用，不向 Herdr 传入任务', async () => {
-  const { root, handle, opens, git } = await fixture()
-  const result = await handle({ labels: ['bug'] })
-  expect(result).toMatchObject({ ok: true, result: { created: true, branch: 'bugfix/6-ticket-one' } })
-  if (!result.ok) throw new Error(result.error.message)
-  const { path, id, reference } = result.result
+it('跨服务并发请求只建一个工作树，改标题和标签仍定位旧目录，缺 CLI 也不启动会话', async () => {
+  const { root, handle, opens, git, state, registerWorktree } = await fixture()
+  state.missing = true
+  const [first, second] = await Promise.all([handle({ labels: ['bug'] }), handle({ labels: ['bug'] })])
+  if (!first.ok || !second.ok) throw new Error('worktree failure')
+  const { path, id, reference } = first.result
+  expect([first.result.created, second.result.created].sort()).toEqual([false, true])
   expect(JSON.parse(readFileSync(join(id, 'mattworkflow-ticket.json'), 'utf8'))).toMatchObject({ reference })
-  expect(opens).toEqual([['herdr', 'new', '--cwd', path, '--new-workspace', '--agent', 'codex']])
-  expect(await handle({ labels: ['bug'] })).toMatchObject({ ok: true, result: { created: false, path } })
+  expect(await handle({ title: 'Renamed' })).toMatchObject({
+    ok: true, result: { created: false, path, branch: 'bugfix/6-ticket-one' },
+  })
   expect((await git('worktree', 'list', '--porcelain')).split('worktree ')).toHaveLength(3)
   expect(await git('status', '--porcelain')).toBe('')
   expect(path).not.toBe(root)
+  expect(registerWorktree).toHaveBeenCalledExactlyOnceWith(root, path)
+  expect([first.result.registered, second.result.registered]).toContain(true)
+  expect(opens).toEqual([])
 })
 
-it('复用未检出的既有分支，自建 Gitea 链接可关联，打开失败可重试', async () => {
-  const { git, handle, state } = await fixture()
-  await git('branch', 'feat/6-ticket-one')
+it('明确启动仅允许当前工单已核验的工作树，不接受路径，不创建目录，不附加任务', async () => {
+  const { root, git, handle, state, opens, beforeWrite } = await fixture()
   const detail = { url: 'https://git.example.com/team/repo/issues/6' }
+  const start = (worktreeId: string, extra = {}) => handle(detail, 'gitea', { worktreeId, ...extra })
+  expect(await start(root)).toMatchObject({ ok: false })
+  expect(await git('branch', '--list')).toBe('* main')
+  const created = await handle(detail, 'gitea')
+  if (!created.ok) throw new Error(created.error.message)
+  const { id, path } = created.result
+  expect(await start(root)).toMatchObject({ ok: false })
+  expect(await start(id, { path: root })).toMatchObject({ ok: false })
+  expect(await start(id, { contextKey: '' })).toMatchObject({ ok: false })
+  expect(await handle({}, 'github', { worktreeId: id })).toMatchObject({ ok: false })
+  beforeWrite.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('changed'))
+  expect(await start(id)).toMatchObject({ ok: false })
+  state.missing = true
+  expect(await start(id)).toMatchObject({ ok: false, error: { code: ERROR_CODES.almaMissing } })
+  state.missing = false
+  expect(opens).toEqual([])
+  expect(await start(id)).toMatchObject({ ok: true, result: { created: false, reference: detail.url, path } })
+  expect(opens).toEqual([['herdr', 'new', '--cwd', path, '--new-workspace', '--agent', 'codex']])
   state.fail = true
-  expect(await handle(detail, 'gitea')).toMatchObject({ ok: false, error: { message: expect.stringContaining('Herdr') } })
-  state.fail = false
-  expect(await handle(detail, 'gitea')).toMatchObject({ ok: true, result: { created: false, reference: detail.url } })
-  expect(await handle()).toMatchObject({ ok: false, error: { code: ERROR_CODES.worktreeCreateFailed } })
+  expect(await start(id)).toMatchObject({ ok: false, error: { message: expect.stringContaining('Herdr') } })
+  await git('-C', path, 'switch', '-c', 'different')
+  expect(await start(id)).toMatchObject({ ok: false })
+  expect(opens).toHaveLength(2)
 })
 
-it('拒绝无后端、编号不符、恶意链接、CLI 缺失和写前切仓', async () => {
-  const { handle, git, opens, state, beforeWrite } = await fixture()
+it('同名分支或目录未关联当前工单时不接管、不覆盖', async () => {
+  const { root, git, handle } = await fixture()
+  await git('branch', 'feat/6-ticket-one')
+  expect(await handle()).toMatchObject({ ok: false })
+  expect(existsSync(root + '-feat-6-ticket-one')).toBe(false)
+  const dir = root + '-feat-6-new'
+  mkdirSync(dir)
+  expect(await handle({ title: 'New' })).toMatchObject({ ok: false })
+  expect(existsSync(join(dir, '.git'))).toBe(false)
+  await git('worktree', 'add', dir, 'feat/6-ticket-one')
+  expect(await handle()).toMatchObject({ ok: false })
+})
+
+it('拒绝无后端、编号不符、恶意链接和写前切仓', async () => {
+  const { handle, git, opens, beforeWrite } = await fixture()
   expect(await handle({}, 'markdown')).toMatchObject({ ok: false, error: { code: ERROR_CODES.capabilityUnsupported } })
   for (const detail of [{ url: null }, { number: 3 }, { url: 'file:///tmp/issues/6' }]) {
     expect(await handle(detail)).toMatchObject({ ok: false })
   }
-  state.missing = true
-  expect(await handle()).toMatchObject({ ok: false, error: { code: ERROR_CODES.almaMissing } })
-  state.missing = false
   beforeWrite.mockRejectedValueOnce(new Error('changed'))
   expect(await handle()).toMatchObject({ ok: false })
   expect(await git('branch', '--list')).toBe('* main')
+  expect(opens).toEqual([])
+})
+
+it('原生登记失败保留 Git 关联，复用不再次登记', async () => {
+  const { handle, registerWorktree, opens } = await fixture()
+  registerWorktree.mockRejectedValueOnce(new Error('offline'))
+  const first = await handle()
+  if (!first.ok) throw new Error(first.error.message)
+  expect(first.result).toMatchObject({ created: true, registered: false })
+  const second = await handle()
+  if (!second.ok) throw new Error(second.error.message)
+  expect(second.result).toMatchObject({ path: first.result.path, created: false })
+  expect(second.result).not.toHaveProperty('registered')
+  expect(registerWorktree).toHaveBeenCalledTimes(1)
   expect(opens).toEqual([])
 })
