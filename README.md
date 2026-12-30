@@ -19,10 +19,19 @@ In an existing conversation, click the flag in the composer toolbar. The dock sh
 
 Keep `/tree/dist` in the URL. That branch contains the ready-to-install plugin. The repository home points to source code. Release assets are for manual extraction and checksum verification. GitHub installation requires no local build. If only the source branch is available, use the local build below.
 
-### Updates and existing installations
+### Check for updates
 
-- For an installation from the URL above, check for updates in Alma’s plugin settings. Confirm the source, version and permissions before applying a newer version. Back up the current plugin and preferences first. A failed download may require reinstallation.
-- A local directory installation has no GitHub update URL. You can keep using it. Reinstalling the same ID may leave its source unchanged. To migrate, record the language, view, project, skill command settings and enabled state. Quit Alma and back up the original plugin directory and Alma data. Verify recovery is possible before uninstalling the local copy in Alma. Install from the URL above and check or restore settings individually. Uninstalling can remove settings. Keep the current installation if recovery is uncertain.
+**Compare the [latest stable GitHub Release](https://github.com/cnzgray/alma-mattpocock-workflow/releases/latest) with the version in Alma’s plugin settings.** If the installed version is the same or newer, you can keep it.
+
+Alma Desktop 0.4.3204 can lose the GitHub update source after restarting or refreshing the plugin list. The update check may return no results, and an update may fail with `No update source`. Disabling and re-enabling the plugin or installing over the same ID did not restore the source in testing. Local directory installations also lack a GitHub update URL and remain usable.
+
+### Migrate a local installation or restore the update source
+
+Use these steps if a newer GitHub release is available but Alma cannot update, or if you want to switch from a local installation to GitHub.
+
+1. Record **`skillCommand`** in plugin settings, the enabled state, language, view and selected project. Quit Alma and back up the original plugin directory and Alma data, including `plugin-storage/alma-mattpocock-workflow/storage.json`. Keep the current installation if you cannot verify that the backup is recoverable.
+2. Reopen Alma, uninstall MattWorkflow in **Settings → Plugins**, then install using the full `/tree/dist` URL above. Check the source, version and permissions before enabling it.
+3. Restore `skillCommand` in plugin settings and check the language, view and project in the panel. In an isolated test on 0.4.3204, preferences in `storage.json` survived reinstallation, but plugin settings were cleared. Back up both before uninstalling.
 
 ## Local installation from source
 

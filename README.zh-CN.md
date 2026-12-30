@@ -18,10 +18,19 @@ https://github.com/cnzgray/alma-mattpocock-workflow/tree/dist
 
 地址末尾的 `/tree/dist` 指向可直接安装的文件。仓库首页指向源码，Release 附件供手动解压与校验。GitHub 安装无需本地编译。若仅能访问源码分支，请使用下方本地构建方式。
 
-### 更新和已有安装
+### 检查更新
 
-- 从上述地址安装后，在 Alma 插件设置里检查更新。核对来源、版本和权限，再应用更高版本。更新前先保留当前插件与偏好备份，下载失败时可能需要重新安装。
-- 从本机目录安装的副本没有 GitHub 更新地址。保留现有安装即可继续使用。同 ID 重装不保证切换来源。若要迁移，先记下语言、视图、所选工程、技能命令设置及启用状态，退出 Alma 后备份原插件目录和 Alma 数据。确认能恢复后再通过 Alma 卸载本地副本，从上述链接安装，逐项核对并按需恢复设置。卸载可能删除插件设置，无法确认备份时请保留原安装。
+**先到 [GitHub Releases](https://github.com/cnzgray/alma-mattpocock-workflow/releases/latest) 核对最新正式版**，再与 Alma 插件设置中显示的版本比较。版本相同或本机版本更高时，无需重装。
+
+Alma Desktop 0.4.3204 在重启或刷新插件列表后可能丢失 GitHub 更新来源。此时「检查更新」可能返回空结果，更新时也可能出现 `No update source`。停用后再启用、直接覆盖安装同 ID 插件都无法恢复来源。本机目录安装的副本也没有 GitHub 更新地址，可以继续使用。
+
+### 迁移本机安装或恢复更新来源
+
+如果 GitHub 已有新版而 Alma 无法更新，或你想从本机安装改为 GitHub 安装，请按以下步骤操作。
+
+1. 记下插件设置中的 **`skillCommand`**、启用状态、语言、视图和所选工程。退出 Alma，备份原插件目录和 Alma 数据，包括 `plugin-storage/alma-mattpocock-workflow/storage.json`。无法确认备份可恢复时，请保留现有安装。
+2. 重新打开 Alma，在「设置」→「插件」卸载 MattWorkflow，再用上方完整的 `/tree/dist` 地址安装。核对来源、版本和权限后启用。
+3. 在插件设置中恢复 `skillCommand`，再打开面板核对语言、视图和工程。0.4.3204 隔离实测中，卸载重装保留了 `storage.json` 中的偏好，但清空了插件设置。请勿依赖重装自动保留全部数据。
 
 ## 从源码本地安装
 
