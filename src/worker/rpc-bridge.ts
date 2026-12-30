@@ -21,7 +21,7 @@ import type { EnvCheckService } from './env-check-service.ts'
 import type { LinkOpenService } from './link-open-service.ts'
 import type { LogSink } from './log.ts'
 import type { OrcaWorkerApi } from './orca-types.ts'
-import { readWorkspaceRoot } from './rpc-params.ts'
+import { readTicketParams, readWorkspaceRoot } from './rpc-params.ts'
 import type { SnapshotService } from './snapshot-service.ts'
 import type { SkillCommandService } from './skill-command-service.ts'
 import { installPoolSkills } from './skill-installer.ts'
@@ -68,7 +68,7 @@ export const WORKSPACE_CURRENT_REQUEST = 'workspace.current'
 /** 桥接依赖。 */
 export type TrackerServices = Pick<RpcBridgeDeps, 'snapshot' | 'ticket' | 'worktree' | 'envCheck'>
 export interface RpcBridgeDeps {
-  readonly guarded?: (beforeWrite: () => Promise<void>) => TrackerServices
+  readonly guarded?: (beforeWrite: () => Promise<void>, contextKey: string) => TrackerServices
   readonly bot?: { router: BotRouter; services(route: Route): TrackerServices }
   readonly snapshot: SnapshotService
   readonly ticket: TicketService
@@ -89,6 +89,9 @@ export interface RpcBridgeDeps {
 export function registerRpcHandlers(orca: OrcaWorkerApi, deps: RpcBridgeDeps): void {
   for (const method of Object.values(RPC_METHODS)) {
     orca.panels.handle(method, async (input) => {
+      if (method === RPC_METHODS.ticketHerdr && !validSessionRequest(input)) {
+        return { ok: false, error: { code: ERROR_CODES.invalidParams, message: '请先定位工单关联的工作树。' } }
+      }
       if (deps.bot) {
         const root = readWorkspaceRoot(input)
         const { router, services } = deps.bot
@@ -116,7 +119,7 @@ export function registerRpcHandlers(orca: OrcaWorkerApi, deps: RpcBridgeDeps): v
         if (current.status !== 'resolved' || current.root !== prepared.root ||
             current.contextKey !== prepared.contextKey) throw new Error('工程已切换，请刷新。')
       }
-      const result = await dispatch(deps.guarded?.(verify) ?? deps, method, prepared.params)
+      const result = await dispatch(deps.guarded?.(verify, prepared.contextKey) ?? deps, method, prepared.params)
       await verify()
       return result
     })
@@ -366,4 +369,14 @@ function postWorkspaceCandidates(
 
 function changed() {
   return { ok: false as const, error: { code: ERROR_CODES.invalidParams, message: '工程已切换，请刷新。' } }
+}
+
+// The worker resolves the directory and fixes the agent. The page cannot supply a task or CLI flags.
+const sessionFields = new Set(['workspaceRoot', 'contextKey', 'ref', 'number', 'worktreeId'])
+function validSessionRequest(input: unknown): boolean {
+  const ticket = readTicketParams(input)
+  return !!ticket && ticket.number !== null && isRecord(input) &&
+    typeof input.contextKey === 'string' && input.contextKey.length > 0 &&
+    typeof input.worktreeId === 'string' && input.worktreeId.trim().length > 0 &&
+    Object.keys(input).every(key => sessionFields.has(key))
 }

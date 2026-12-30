@@ -165,10 +165,16 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
 
   registerRpcHandlers(orca, {
-    guarded: (beforeWrite) => ({
+    guarded: (beforeWrite, contextKey) => ({
       snapshot, envCheck,
       ticket: createTicketService({ resolve, scope, now, log, store, beforeWrite }),
-      worktree: createTicketWorktreeService({ resolve, run, now, log, beforeWrite }),
+      worktree: createTicketWorktreeService({
+        resolve, run, now, log, beforeWrite,
+        async registerWorktree(root: string, path: string) {
+          await beforeWrite()
+          return await orca.host.call('workspace.registerWorktree', { root, path, contextKey }) === true
+        },
+      }),
     }),
     bot: { router, services },
     snapshot,
@@ -208,7 +214,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       return '认不到当前工作区，请在面板顶部选一个。'
     }
     await orca.host.call('workspace.open', { workspaceId: resolution.candidate.id, contextKey: resolution.contextKey })
-    return `已在 Alma 里打开 ${resolution.candidate.path}`
+    return `已请求 Alma 打开所属工程。`
   })
 
   // 工作区切换后缓存的解析结果失效，面板随后用 workspace.current 重新问一次。

@@ -24,7 +24,8 @@ RPC 方法（面板用 `alma.postMessage({type, id, method, params})` 调用，w
 - `ticket.update`：提交一次变更补丁，参数在详情参数上再加 `patch`，成功返回 `{ applied: true }`；
 - `ticket.options`：读取仓库的标签与可分配用户，参数是 `{ workspaceRoot }`，返回 `TicketOptions`；
 - `ticket.delete`：永久删除一张工单，参数在详情参数上再加 `confirm: 'delete'`，成功返回 `{ deleted: true }`；
-- `ticket.worktree` 创建或复用远端票的 Git 工作树，返回路径、分支和链接。
+- `ticket.worktree` 创建或复用远端票的 Git 工作树，返回路径、分支和链接。只有新建工作树并确认宿主登记成功才返回 `registered: true`。
+- `ticket.herdr` 只接受 `workspaceRoot`、`contextKey`、`ref`、`number` 和上一次结果的 `worktreeId`。后端重新定位已关联目录，核对标识后新建空白 Codex 会话，返回 `created: false`。新建会话不会创建工作树。
 - `avatar.read`：把后端给出的 http(s) 头像地址读成 `data:image/…`。面板 frame 的 CSP 只放行
   `data:` 图片，远程地址会被宿主拦掉；worker 代理下载，响应只接受 `image/*`、上限 1 MiB。
 
@@ -45,7 +46,7 @@ RPC 方法（面板用 `alma.postMessage({type, id, method, params})` 调用，w
 错误码里与详情相关的是 `ticket-not-found`（编号不存在或已被删除）与
 `capability-unsupported`（当前后端不提供所请求的详情、补全候选、写 / 删除能力或远端链接）。
 worktree 另有两个错误码：`alma-missing`（找不到 Alma 命令行，属于环境问题）与
-`worktree-create-failed`（创建失败，消息里带命令行的诊断；Alma 拒绝工单链接时换成中文说明）。
+`worktree-create-failed`（操作失败，详见命令行诊断）。
 删除时没有权限用 `fetch-failed`，消息里写明需要哪种角色。界面按错误码给出统一文案。
 
 详情里的创建人、评论作者与分配人都是 `TicketAuthor`（登录名 / 展示名 / 头像地址），

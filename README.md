@@ -9,7 +9,7 @@ Ticket triage rules, triage labels, prompt gestures and workflow help all live i
 
 ## Local installation
 
-Use Alma Desktop 0.4.3202, Git, Node.js 24 and pnpm 12.6.0. Start Alma and run these commands at the repository root.
+Use Alma Desktop 0.4.3202 or later, Git, Node.js 24 and pnpm 12.6.0. Start Alma and run these commands at the repository root.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -24,7 +24,17 @@ The worker resolves the active thread's workspaceId against local projects. Pick
 
 The panel exchanges messages through Alma and stores view preferences by repository. Links navigate the in-app browser via `alma iab goto`. Shift+Cmd-click (Shift+Ctrl elsewhere) opens the system browser. Switch between English and Chinese in the panel.
 
-Install mattwf-bug and mattwf-feature explicitly in Environment Check. Set skillCommand to claude, omp or codex to match your client. Without a reliable agent signal, auto uses the last remembered style or the Claude default. Paste and send copied prompts yourself. Worktree creation opens a new or existing Git worktree in Herdr without submitting a development task. Each worktree stores its ticket reference in mattworkflow-ticket.json inside its Git metadata directory. New branches use origin/HEAD, main, master or HEAD in that order.
+Install mattwf-bug and mattwf-feature explicitly in Environment Check. Set skillCommand to claude, omp or codex to match your client. Without a reliable agent signal, auto uses the last remembered style or the Claude default. Paste and send copied prompts yourself.
+
+## Ticket worktrees
+
+1. Click **Create worktree** on an eligible remote ticket. The plugin looks for a matching ticket URL in the current repository first, so changing the title or labels preserves the association. It creates a branch and directory only when needed. Inspect conflicting unlinked branches or directories before trying again.
+2. Check the branch, path and ticket link. Click **Copy path** if needed. Creating or locating a worktree leaves your clipboard and current thread alone and starts no agent.
+3. To work in that directory, click **New Herdr session (Codex)**. The plugin rechecks the project, ticket and worktree before starting an empty session. Each explicit request can create another session. Check the path if Codex asks for trust. The plugin sends no ticket content and never accepts trust prompts for you.
+
+Only newly created worktrees are eligible for registration as Alma child projects. The active local parent must match the Git root, with no conflicting or archived path. The plugin registers the verified directory using `existingPath` to avoid branch setup scripts. If verification or registration fails, the Git path remains usable. Locating an existing worktree never restores archived projects. Registration leaves the current thread unchanged. Find the worktree under its parent in the project picker at the lower left of the composer.
+
+The association lives in `mattworkflow-ticket.json` inside the worktree’s Git metadata directory. New branches use `origin/HEAD`, `main`, `master` or `HEAD` in that order.
 
 ## Views
 
@@ -43,7 +53,7 @@ Install mattwf-bug and mattwf-feature explicitly in Environment Check. Set skill
   Hovering the row content opens a preview with every label, the people, absolute times, blockers,
   the parent, and a plain-text excerpt plus comment count (both ride in the list snapshot, with no
   extra request). A remote ticket that can be started also gets a "Create worktree" action that
-  creates a Git worktree in one click. The toolbar's "Row details" icon opens four
+  creates or locates a linked Git worktree. The toolbar's "Row details" icon opens four
   row-display
   toggles — author, created time, updated time, assignees — with author and created time on by
   default. Assignees are plain remote logins (at most two, then `+N`). The time area no longer

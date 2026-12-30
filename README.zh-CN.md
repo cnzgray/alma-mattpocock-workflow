@@ -8,7 +8,7 @@ Alma 插件：在右侧栏运行 [mattpocock/skills](https://github.com/mattpoco
 
 ## 本机安装
 
-使用 Alma Desktop 0.4.3202、Git、Node.js 24 和 pnpm 12.6.0。先打开 Alma，再在仓库根目录运行以下命令。
+使用 Alma Desktop 0.4.3202 或更高版本、Git、Node.js 24 和 pnpm 12.6.0。先打开 Alma，再在仓库根目录运行以下命令。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -23,7 +23,17 @@ pnpm run install:plugin
 
 面板用 Alma 消息桥请求工单，按仓库保存视图偏好。链接默认通过 `alma iab goto` 导航内置浏览器，按住 Shift+Cmd（其他平台 Shift+Ctrl）点击则用系统浏览器。面板可切换中英文。
 
-在环境检查里主动安装 mattwf-bug 和 mattwf-feature。可在插件设置中按客户端选用 skillCommand 的 claude、omp 或 codex 写法。auto 缺少可靠客户端信息时依次使用记忆值和 Claude 写法。复制提示词后由用户粘贴并发送。建 worktree 会创建或复用 Git 工作树并打开 Herdr，不发送开发任务。工单关联写入工作树 Git 元数据目录的 mattworkflow-ticket.json。新分支依次尝试 origin/HEAD、main、master 和 HEAD。
+在环境检查里主动安装 mattwf-bug 和 mattwf-feature。可在插件设置中按客户端选用 skillCommand 的 claude、omp 或 codex 写法。auto 缺少可靠客户端信息时依次使用记忆值和 Claude 写法。复制提示词后由用户粘贴并发送。
+
+## 工单工作树
+
+1. 在可开工的远端票上点「建 worktree」。插件先按当前仓库和工单链接查找已关联的工作树。改标题或标签后仍可复用。没有关联时才创建分支和目录。遇到未关联的同名分支或目录时，先检查冲突，不要直接删除。
+2. 核对结果中的分支、路径和工单链接。需要路径时点「复制路径」。创建或定位不会改写剪贴板、切换当前线程或启动代理。
+3. 要在此目录开始工作，点「新建 Herdr 会话（Codex）」。插件会重新核验当前工程、工单和工作树，随后新建空白会话。每次主动新建都可能多一个会话。若出现 Codex 信任提示，请先核对路径。插件不会提交工单内容或代为确认信任。
+
+仅在新建工作树时，插件才尝试把已验证的 Git 路径登记为 Alma 子工程。父工程必须与当前本地 Git 根目录一致，且没有已归档或同路径冲突。插件使用 `existingPath` 登记，避免触发分支创建时的初始化脚本。若无法核验或登记失败，仍可使用 Git 路径。再次定位不会恢复已归档的工程。登记成功也不会切换当前线程。在对话输入栏左下角的项目选择器中，工作树列在父工程下。
+
+关联保存在工作树 Git 元数据目录的 `mattworkflow-ticket.json`。新分支依次尝试 `origin/HEAD`、`main`、`master` 和 `HEAD`。
 
 ## 视图
 
@@ -37,7 +47,7 @@ pnpm run install:plugin
   点工单编号把该票在代码托管服务上的页面地址写进剪贴板（本地 Markdown 没有远端链接，
   编号仍是普通文字）；点标题仍然打开详情。鼠标在行内容上停留会展开悬停卡，补上全部标签、
   人员、绝对时间、阻塞与父级，以及正文摘要和评论数（摘要与评论数随列表快照取回，不额外请求）。
-  能开工的远端工单还有一个「建 worktree」动作，一次点击就建出 Git worktree。
+  能开工的远端工单还有一个「建 worktree」动作，可创建或定位关联的 Git 工作树。
   工具栏的「行内显示」图标点开四个开关：创建人、创建时间、更新时间与分配人，前两项默认打开。
   分配人显示裸远端登录名（最多两个，其余折成 `+N`）。时间区不再依附创建人，因此本地 Markdown
   的列表行默认从「没有时间」变成「创建 X」；按仓库关掉「创建时间」即可恢复原样。

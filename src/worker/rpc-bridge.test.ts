@@ -491,3 +491,30 @@ it('allows reselection only among current thread candidates', async () => {
     ok:true, result:{root:'/b', bot:{selected:'/b', choices:[{id:'/a'},{id:'/b'}]}},
   })
 })
+
+it('routes explicit Herdr requests separately and rejects paths, tasks and stale claims', async () => {
+  const { orca, handlers } = fakeOrca()
+  const services = recordingServices()
+  const candidate = {id:'repo', name:'repo', path:'/repo', project:null, branch:null, kind:'folder' as const}
+  const contextKey = 'current-thread'
+  const workspace = {
+    invalidate() {},
+    async resolve() { return {status:'resolved' as const, candidate, root:candidate.path, contextKey} },
+    async prefer() {},
+  }
+  registerRpcHandlers(orca, {...services, workspace, log, guarded: () => services})
+  const query = {workspaceRoot:'/repo', contextKey, ref:'#32', number:32}
+  const session = {...query, worktreeId:'known'}
+  const start = handlers.get(RPC_METHODS.ticketHerdr)!
+  for (const invalid of [query, {...session, path:'/other'}, {...session, task:'run'},
+    {...session, agent:'other'}, {...session, contextKey:'old'}, {...session, workspaceRoot:'/other'}]) {
+    expect(await start(invalid, panelContext)).toMatchObject({ok:false})
+  }
+  expect(services.seen).toEqual([])
+  await handlers.get(RPC_METHODS.ticketWorktree)!(query, panelContext)
+  await start(session, panelContext)
+  expect(services.seen).toEqual([
+    {method:'ticket.worktree', params:query},
+    {method:'ticket.herdr', params:session},
+  ])
+})

@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
-import { readdir, readFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 
@@ -10,10 +10,30 @@ const home = await mkdtemp(resolve(tmpdir(), 'mattwf-'))
 process.env.HOME = home
 const workspace = resolve(home, 'project')
 await mkdir(workspace)
+process.env.PATH = home + ':' + process.env.PATH
+// No live tracker, Alma API or agent is used by this packaged integration test.
+globalThis.fetch = async () => { throw Error('Offline smoke test') }
+const git = (...args) => execFileSync('git', args, {cwd: workspace, encoding:'utf8'})
+git('init', '-b', 'main')
+git('-c','user.name=Smoke','-c','user.email=smoke@example.invalid','-c','core.hooksPath=/dev/null',
+  '-c','commit.gpgsign=false','commit','--allow-empty','-m','fixture')
+git('remote','add','origin','https://github.com/example/fixture.git')
+const issue = {
+  number:32, title:'Smoke', body:'Never send this to Herdr', state:'OPEN',
+  url:'https://github.com/example/fixture/issues/32', author:null, assignees:{nodes:[]},
+  labels:{nodes:[{name:'ready-for-agent'}]}, comments:{nodes:[],pageInfo:{hasNextPage:false,endCursor:null}},
+  createdAt:'2026-01-01T00:00:00Z', updatedAt:'2026-01-01T00:00:00Z',
+}
+const fixture = () => writeFile(resolve(home,'issue.json'),JSON.stringify({data:{repository:{issue}}}))
+await fixture()
+await writeFile(resolve(home,'gh'), '#!/bin/sh\ncat "$HOME/issue.json"\n', {mode:0o700})
+const sessions = resolve(home,'sessions')
+await writeFile(sessions, '')
 process.env.ALMA_CLI_COMMAND = resolve(home, 'alma')
 await writeFile(process.env.ALMA_CLI_COMMAND, `#!/bin/sh
 case "$1" in
   --version) echo "alma 0.4.3202";;
+  herdr) printf '%s\\n' "$@" >> "$HOME/sessions";;
   thread) echo '{"id":"demo","workspaceId":"test"}';;
   project) echo '${JSON.stringify({id:'test',path:workspace})}';;
   *) exit 1;;
@@ -71,6 +91,52 @@ try {
   assert.ok(claim.result.contextKey)
   const stale = await request('ticket.update',{workspaceRoot:claim.result.root, contextKey:'stale'})
   assert.equal(stale.result.ok,false)
+  const ticket = {workspaceRoot:claim.result.root, contextKey:claim.result.contextKey, ref:'#32', number:32}
+  const created = (await request('ticket.worktree', ticket)).result
+  assert.equal(created.ok,true,JSON.stringify(created))
+  const tree = created.result
+  assert.equal(tree.created,true)
+  assert.equal(tree.registered,false)
+  issue.title = 'Renamed'
+  issue.labels.nodes.push({name:'bug'})
+  await fixture()
+  const located = (await request('ticket.worktree', ticket)).result
+  assert.equal(located.result.created,false)
+  assert.equal(located.result.path,tree.path)
+  assert.equal((await request('ticket.herdr',{...ticket,worktreeId:'unknown'})).result.ok,false)
+  assert.equal(await readFile(sessions,'utf8'),'')
+  const started = (await request('ticket.herdr',{...ticket,worktreeId:tree.id})).result
+  assert.equal(started.ok,true,JSON.stringify(started))
+  assert.deepEqual((await readFile(sessions,'utf8')).trim().split('\n'),
+    ['herdr','new','--cwd',tree.path,'--new-workspace','--agent','codex'])
+  assert.equal(git('worktree','list','--porcelain').match(/^worktree /gm).length,2)
+  // Confirm a second, newly created tree is the only path registered with the parent.
+  issue.number = 33
+  issue.url = 'https://github.com/example/fixture/issues/33'
+  await fixture()
+  const registrations = []
+  const parent = {id:'test', path:ticket.workspaceRoot, remoteHostId:null, archivedAt:null,
+    isWorktree:false, isTemporary:false, isSession:false}
+  globalThis.fetch = async (url, options) => {
+    const endpoint = new URL(url)
+    assert.equal(endpoint.hostname,'127.0.0.1')
+    assert.equal(options.redirect,'error')
+    if (options.method !== 'POST') {
+      assert.equal(endpoint.searchParams.get('includeArchived'),'true')
+      return Response.json([parent])
+    }
+    registrations.push({path:endpoint.pathname, body:JSON.parse(options.body)})
+    const path = registrations[0].body.existingPath
+    return Response.json({setupResult:null,worktreePath:path,workspace:{
+      id:'child',isWorktree:true,path,parentWorkspaceId:'test',worktreeBranch:'bugfix/33-renamed',
+    }})
+  }
+  const second = {...ticket, number:33, ref:'#33'}
+  const native = (await request('ticket.worktree',second)).result
+  assert.equal(native.result.registered,true,JSON.stringify(native))
+  assert.equal((await request('ticket.worktree',second)).result.result.created,false)
+  assert.deepEqual(registrations,[{path:'/api/workspaces/test/git/worktrees',body:{existingPath:native.result.path}}])
+  assert.equal((await readFile(sessions,'utf8')).split('herdr\n').length,2)
   const key = 'language'
   assert.equal((await request('storage.set',{key,value:'en'})).result,null)
   assert.equal((await request('storage.get',{key})).result,'en')
@@ -84,4 +150,4 @@ try {
   await rm(home, {recursive:true,force:true})
 }
 assert.equal(disposed,6)
-console.log('Alma activation, panel, RPC, preferences, events and disposal passed')
+console.log('Alma activation, scoped RPC, Git reuse, explicit Herdr, preferences and disposal passed')

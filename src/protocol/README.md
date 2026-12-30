@@ -33,7 +33,8 @@ same-named handler):
   and the result is `TicketOptions`.
 - `ticket.delete`: permanently deletes one ticket; parameters are the detail parameters plus
   `confirm: 'delete'`, and success returns `{ deleted: true }`.
-- `ticket.worktree` creates or reuses a Git worktree for a remote ticket and returns its path, branch and link.
+- `ticket.worktree` creates or reuses a Git worktree for a remote ticket and returns its path, branch and link. Only a newly created worktree can report `registered: true` for verified native registration.
+- `ticket.herdr` accepts only `workspaceRoot`, `contextKey`, `ref`, `number` and the previous result’s `worktreeId`. The worker resolves the linked directory again and checks its identity before starting an empty Codex session. It returns `created: false` because this request never creates a worktree.
 - `avatar.read`: reads an http(s) avatar URL supplied by a backend into `data:image/…`. The panel
   frame's CSP allows only `data:` images, so remote URLs are blocked by the host; the worker proxies
   the download, accepting only `image/*` with a 1 MiB cap.
@@ -58,8 +59,7 @@ Detail-related error codes are `ticket-not-found` (the number does not exist or 
 `capability-unsupported` (the current backend does not provide the requested detail, completion
 candidates, write / delete capability or remote link). Worktree has two more error codes:
 `alma-missing` (the Alma CLI cannot be found; an environment problem) and `worktree-create-failed`
-(creation failed; the message carries CLI diagnostics, and Alma rejecting the ticket link is
-translated into a Chinese explanation). Deleting without permission returns `fetch-failed` with the
+(operation failed, see CLI diagnostics). Deleting without permission returns `fetch-failed` with the
 required role in the message. The UI maps error codes to one set of copy.
 
 Creators, comment authors and assignees in details are `TicketAuthor` (login / display name / avatar
